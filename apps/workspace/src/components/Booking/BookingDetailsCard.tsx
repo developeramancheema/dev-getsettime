@@ -36,6 +36,7 @@ import type {
   ServiceProvider,
   Department,
   Service,
+  EventType,
 } from '@/src/types/booking-entities';
 import type { NormalizedIntakeForm } from '@/src/utils/intakeForm';
 import { getIntakeFileUploadUrls } from '@/src/utils/intakeForm';
@@ -107,8 +108,6 @@ export type BookingInviteeSavePayload = {
 };
 
 export type BookingDetailsSavePayload = {
-  department_id: string | null;
-  service_provider_id: string | null;
   status: string;
   /** Catalog service ids persisted under `metadata.intake_form.services` */
   intake_form_services: string[];
@@ -128,6 +127,8 @@ export interface BookingDetailsCardProps {
   services: Service[];
   departments: Department[];
   serviceProviders: ServiceProvider[];
+  /** Used when a saved booking row no longer includes the nested event type. */
+  eventTypes?: EventType[];
   workspace_owner?: service_provider_display_source | null;
   /**
    * Auth user id of the workspace owner; used when the booking host is “None”
@@ -196,6 +197,7 @@ export function BookingDetailsCard({
   services,
   departments,
   serviceProviders,
+  eventTypes = [],
   workspace_owner,
   workspace_owner_user_id = null,
   variant = 'modal',
@@ -344,12 +346,6 @@ export function BookingDetailsCard({
     try {
       set_booking_info_save_pending(true);
       await onSaveBookingDetails({
-        department_id: draft_department_id.trim()
-          ? draft_department_id.trim()
-          : null,
-        service_provider_id: draft_service_provider_id.trim()
-          ? draft_service_provider_id.trim()
-          : null,
         status: draft_status,
         intake_form_services: draft_intake_service_ids,
       });
@@ -360,9 +356,7 @@ export function BookingDetailsCard({
       set_booking_info_save_pending(false);
     }
   }, [
-    draft_department_id,
     draft_intake_service_ids,
-    draft_service_provider_id,
     draft_status,
     onSaveBookingDetails,
   ]);
@@ -571,8 +565,20 @@ export function BookingDetailsCard({
     );
   }, []);
 
+  const matched_event_type = useMemo(() => {
+    const event_type_id = booking.event_type_id;
+    if (!event_type_id) return null;
+    return (
+      eventTypes.find((event_type) => String(event_type.id) === String(event_type_id)) ??
+      null
+    );
+  }, [booking.event_type_id, eventTypes]);
+
+  const event_type_title =
+    booking.event_types?.title?.trim() || matched_event_type?.title?.trim() || '';
+
   const eventDurationInner = getEventTypeDurationInner(
-    booking.event_types?.duration_minutes
+    booking.event_types?.duration_minutes ?? matched_event_type?.duration_minutes
   );
 
   const bookingLocationTypeLabel = useMemo(
@@ -1100,10 +1106,10 @@ export function BookingDetailsCard({
               <InfoCard
                 label="Event Type"
                 value={
-                  booking.event_types?.title
+                  event_type_title
                     ? eventDurationInner != null
-                      ? `${booking.event_types.title} (${eventDurationInner})`
-                      : booking.event_types.title
+                      ? `${event_type_title} (${eventDurationInner})`
+                      : event_type_title
                     : 'N/A'
                 }
               />
@@ -1157,24 +1163,12 @@ export function BookingDetailsCard({
               ) : null}
               {booking_info_editing && booking_inline_edit ? (
                 <>
-                  <InviteeEditField label="Service Provider">
-                    <select
-                      className={booking_select_class}
-                      value={draft_service_provider_id}
-                      onChange={(e) =>
-                        set_draft_service_provider_id(e.target.value)
-                      }
-                    >
-                      <option value="">None</option>
-                      {serviceProviders.map((sp) => (
-                        <option key={sp.id} value={sp.id}>
-                          {capitalize_booking_display_label(
-                            getServiceProviderName(sp.id, serviceProviders)
-                          )}
-                        </option>
-                      ))}
-                    </select>
-                  </InviteeEditField>
+                  <InfoCard
+                    label="Service Provider"
+                    value={capitalize_booking_display_label(
+                      getServiceProviderName(draft_service_provider_id, serviceProviders)
+                    )}
+                  />
                   <InfoCard
                     label="Host Contact"
                     value={host_contact_preview}
@@ -1194,45 +1188,7 @@ export function BookingDetailsCard({
                       ))}
                     </select>
                   </InviteeEditField>
-                  <InviteeEditField label="Department">
-                    {departments_for_booking_edit.length === 0 ? (
-                      <>
-                        <select
-                          className={booking_select_class}
-                          value=""
-                          disabled
-                          aria-describedby="booking-edit-dept-empty"
-                        >
-                          <option value="">No departments for this host</option>
-                        </select>
-                        <p
-                          id="booking-edit-dept-empty"
-                          className="mt-1 text-xs text-amber-800"
-                        >
-                          This host has no department assignments. Update Team
-                          member departments so they match intake booking setup.
-                        </p>
-                      </>
-                    ) : (
-                      <select
-                        className={booking_select_class}
-                        value={draft_department_id}
-                        onChange={(e) =>
-                          set_draft_department_id(e.target.value)
-                        }
-                      >
-                        <option value="">None</option>
-                        {departments_for_booking_edit.map((dept) => (
-                          <option
-                            key={String(dept.id)}
-                            value={String(dept.id)}
-                          >
-                            {dept.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </InviteeEditField>
+                  <InfoCard label="Department" value={department_name} />
                   <InviteeEditField label="Services">
                     <div className="flex flex-wrap gap-2 pt-1">
                       {!draft_department_id.trim() ||

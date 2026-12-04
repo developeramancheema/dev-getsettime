@@ -36,6 +36,10 @@ import {
   uses_offered_schedule_slots,
 } from '@/lib/complete_booking_create';
 import { should_block_booking_on_external_calendar } from '@/src/features/booking-flow';
+import {
+  advance_booking_limits,
+  advance_booking_violation,
+} from '@/src/features/availability/booking_rules';
 import { flatten_embed_booking_row } from '@/lib/booking_capacity';
 
 type DayName = "Sun" | "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat";
@@ -353,6 +357,14 @@ export async function POST(req: NextRequest) {
       .eq('workspace_id', workspace_id)
       .single();
 
+    const advance_limits = advance_booking_limits(
+      configData?.settings as Record<string, unknown> | undefined
+    );
+    const advance_violation = advance_booking_violation(start_at, advance_limits);
+    if (advance_violation) {
+      return NextResponse.json({ error: advance_violation }, { status: 400 });
+    }
+
     const bookingServiceProviderId =
       typeof service_provider_id === 'string' && service_provider_id.trim()
         ? service_provider_id.trim()
@@ -600,6 +612,7 @@ export async function POST(req: NextRequest) {
       book_series: typeof book_series === 'boolean' ? book_series : undefined,
       timezone: tz || tzFields.provider_timezone || tzFields.customer_timezone || 'UTC',
       duration_minutes: effectiveDurationMinutes,
+      booking_window_days: advance_limits.booking_window_days,
       row: {
         workspace_id,
         event_type_id: event_type_id || null,

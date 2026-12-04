@@ -3,6 +3,7 @@ import {
   parse_time_input,
 } from '@/src/features/event-types/event_type_availability';
 import type {
+  event_type_availability_mode,
   event_type_format,
   event_type_recurrence,
   event_type_recurrence_allowed_frequency,
@@ -10,6 +11,8 @@ import type {
   event_type_recurrence_frequency,
   event_type_recurrence_weekday,
 } from '@/src/types/event_types';
+import type { AvailabilitySettings, DayName } from '@/src/types/workspace';
+import { resolveAvailabilityForServiceProvider } from '@/src/utils/availabilityResolution';
 
 export type {
   event_type_recurrence,
@@ -67,6 +70,169 @@ const WEEKDAY_SET = new Set<string>(
   EVENT_TYPE_RECURRENCE_WEEKDAY_OPTIONS.map((option) => option.value)
 );
 
+/** Same order as Availability → Weekly Hours. */
+const AVAILABILITY_DAY_ORDER: readonly DayName[] = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+];
+
+const DAY_NAME_TO_RECURRENCE_WEEKDAY: Record<DayName, event_type_recurrence_weekday> = {
+  Mon: 'mon',
+  Tue: 'tue',
+  Wed: 'wed',
+  Thu: 'thu',
+  Fri: 'fri',
+  Sat: 'sat',
+  Sun: 'sun',
+};
+
+export type recurrence_weekday_option = {
+  value: event_type_recurrence_weekday;
+  label: string;
+};
+
+function timesheet_has_days(timesheet: AvailabilitySettings['timesheet']): boolean {
+  return !!timesheet && Object.keys(timesheet).length > 0;
+}
+
+function minutes_from_hhmm(time: string): number | null {
+  const normalized = parse_time_input(time);
+  if (!normalized) return null;
+  const [hours, minutes] = normalized.split(':').map((part) => parseInt(part, 10));
+  return hours * 60 + minutes;
+}
+
+function weekday_option_label(
+  value: event_type_recurrence_weekday,
+  fallback: string
+): string {
+  return (
+    EVENT_TYPE_RECURRENCE_WEEKDAY_OPTIONS.find((option) => option.value === value)?.label ??
+    fallback
+  );
+}
+
+/**
+ * Weekdays a weekly series can use, taken from Weekly Hours.
+ * Selected providers use their own timesheet, or the workspace general hours
+ * when they have none. A day is listed only when every relevant schedule has
+ * it enabled and those working hours overlap.
+ */
+export function recurrence_weekday_options_for_availability(
+  availability: AvailabilitySettings | null | undefined,
+  provider_ids: readonly string[]
+): recurrence_weekday_option[] {
+  const ids = provider_ids.map((id) => id.trim()).filter(Boolean);
+  const resolved =
+    ids.length > 0
+      ? ids.map((id) => resolveAvailabilityForServiceProvider(availability, id))
+      : [resolveAvailabilityForServiceProvider(availability, null)];
+  const constrained = resolved.filter((entry) => timesheet_has_days(entry.timesheet));
+
+  return AVAILABILITY_DAY_ORDER.flatMap((day) => {
+    const value = DAY_NAME_TO_RECURRENCE_WEEKDAY[day];
+    const label = weekday_option_label(value, day);
+    if (constrained.length === 0) {
+      return [{ value, label }];
+    }
+
+    let start_minutes = 0;
+    let end_minutes = 24 * 60;
+    for (const entry of constrained) {
+      const schedule = entry.timesheet?.[day];
+      if (!schedule?.enabled) return [];
+      const start = minutes_from_hhmm(schedule.startTime);
+      const end = minutes_from_hhmm(schedule.endTime);
+      if (start == null || end == null || end <= start) return [];
+      start_minutes = Math.max(start_minutes, start);
+      end_minutes = Math.min(end_minutes, end);
+      if (end_minutes <= start_minutes) return [];
+    }
+
+    return [{ value, label }];
+  });
+}
+
+const RECURRENCE_WEEKDAY_INDEX: Record<event_type_recurrence_weekday, number> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+};
+
+function add_iso_days(iso: string, days: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  const next = new Date(year, month - 1, day + days);
+  const y = next.getFullYear();
+  const m = String(next.getMonth() + 1).padStart(2, '0');
+  const d = String(next.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function add_iso_months(iso: string, months: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  const last_of_target = new Date(year, month - 1 + months + 1, 0).getDate();
+  const next = new Date(year, month - 1 + months, Math.min(day, last_of_target));
+  const y = next.getFullYear();
+  const m = String(next.getMonth() + 1).padStart(2, '0');
+  const d = String(next.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** How many sessions run from the event start through an end date. */
+export function count_sessions_through_end_date(params: {
+  start_date: string;
+  end_date: string;
+  frequency: event_type_recurrence_frequency;
+  days_of_week: event_type_recurrence_weekday[];
+}): number | null {
+  const start = params.start_date.trim();
+  const end = params.end_date.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+    return null;
+  }
+  if (end < start) return null;
+  if (params.frequency === 'weekly' && params.days_of_week.length === 0) return null;
+
+  const wanted = new Set(
+    params.days_of_week.map((day) => RECURRENCE_WEEKDAY_INDEX[day])
+  );
+  let current = start;
+  if (params.frequency === 'weekly') {
+    let matched = false;
+    for (let i = 0; i < 7; i += 1) {
+      const [year, month, day] = current.split('-').map(Number);
+      if (wanted.has(new Date(year, month - 1, day).getDay())) {
+        matched = true;
+        break;
+      }
+      current = add_iso_days(current, 1);
+    }
+    if (!matched || current > end) return null;
+  }
+
+  let count = 0;
+  for (let step = 0; step < 400; step += 1) {
+    if (current > end) break;
+    count += 1;
+    current =
+      params.frequency === 'monthly'
+        ? add_iso_months(current, 1)
+        : params.frequency === 'weekly'
+          ? add_iso_days(current, 7)
+          : add_iso_days(current, 1);
+  }
+  return count >= 1 ? count : null;
+}
+
 const PRESET_SET = new Set<number>(EVENT_TYPE_SESSION_PRESET_OPTIONS);
 
 function parse_allowed_frequency(
@@ -121,6 +287,14 @@ export function default_event_type_recurrence(): event_type_recurrence {
     custom_availability_start: null,
     custom_availability_end: null,
   };
+}
+
+/** A date with no time opens booking at the start of that day. */
+function parse_booking_open_datetime(value: unknown): string | null {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return `${value.trim()}T00:00`;
+  }
+  return parse_datetime_local_input(value);
 }
 
 export function parse_event_type_recurrence(
@@ -186,7 +360,7 @@ export function parse_event_type_recurrence(
     ),
     session_preset,
     custom_session_count,
-    custom_availability_start: parse_datetime_local_input(
+    custom_availability_start: parse_booking_open_datetime(
       raw.custom_availability_start
     ),
     custom_availability_end: parse_datetime_local_input(
@@ -197,14 +371,15 @@ export function parse_event_type_recurrence(
 
 function validate_recurrence_schedule(
   parsed: event_type_recurrence,
-  frequency: event_type_recurrence_frequency
+  frequency: event_type_recurrence_frequency,
+  require_event_start: boolean
 ): { ok: true } | { ok: false; message: string } {
-  if (!parsed.start_date) {
-    return { ok: false, message: 'Recurrence start date is required.' };
+  if (require_event_start && !parsed.start_date) {
+    return { ok: false, message: 'Event start date is required.' };
   }
 
-  if (!parsed.start_time) {
-    return { ok: false, message: 'Session time is required.' };
+  if (require_event_start && !parsed.start_time) {
+    return { ok: false, message: 'Event time is required.' };
   }
 
   if (frequency === 'weekly' && parsed.days_of_week.length === 0) {
@@ -214,22 +389,44 @@ function validate_recurrence_schedule(
     };
   }
 
+  const booking_open = parsed.custom_availability_start?.trim() ?? '';
+  const booking_date = /^\d{4}-\d{2}-\d{2}/.test(booking_open)
+    ? booking_open.slice(0, 10)
+    : '';
+  if (!booking_date) {
+    return { ok: false, message: 'Booking start date is required.' };
+  }
+  if (require_event_start && parsed.start_date && booking_date > parsed.start_date) {
+    return {
+      ok: false,
+      message: 'Booking start date must be on or before the event start date.',
+    };
+  }
+  if (frequency === 'weekly' && parsed.days_of_week[0]) {
+    const [year, month, day] = booking_date.split('-').map(Number);
+    if (
+      new Date(year, month - 1, day).getDay() !==
+      RECURRENCE_WEEKDAY_INDEX[parsed.days_of_week[0]]
+    ) {
+      return {
+        ok: false,
+        message: 'Booking start date must fall on the selected day.',
+      };
+    }
+  }
+
   if (parsed.end_type === 'on_date') {
     if (!parsed.end_date) {
       return { ok: false, message: 'Recurrence end date is required.' };
     }
-    if (parsed.end_date < parsed.start_date) {
+    if (
+      require_event_start &&
+      parsed.start_date &&
+      parsed.end_date < parsed.start_date
+    ) {
       return {
         ok: false,
-        message: 'Recurrence end date must be on or after the start date.',
-      };
-    }
-    const custom_end_date = parsed.custom_availability_end?.slice(0, 10);
-    if (custom_end_date && parsed.end_date > custom_end_date) {
-      return {
-        ok: false,
-        message:
-          'Recurrence end date must be on or before the custom availability end date.',
+        message: 'End date must be on or after the event start date.',
       };
     }
   }
@@ -251,15 +448,25 @@ function validate_recurrence_schedule(
 }
 
 function validate_one_time_schedule(
-  parsed: event_type_recurrence
+  parsed: event_type_recurrence,
+  require_event_start: boolean
 ): { ok: true } | { ok: false; message: string } {
-  return validate_recurrence_schedule(parsed, parsed.frequency);
+  return validate_recurrence_schedule(
+    parsed,
+    parsed.frequency,
+    require_event_start
+  );
 }
 
 function validate_group_recurring_booking(
-  parsed: event_type_recurrence
+  parsed: event_type_recurrence,
+  require_event_start: boolean
 ): { ok: true } | { ok: false; message: string } {
-  const schedule = validate_recurrence_schedule(parsed, parsed.allowed_frequency);
+  const schedule = validate_recurrence_schedule(
+    parsed,
+    parsed.allowed_frequency,
+    require_event_start
+  );
   if (!schedule.ok) return schedule;
 
   const custom_session_selected = parsed.session_preset == null;
@@ -282,7 +489,9 @@ function normalize_one_time_recurrence(
     days_of_week: parsed.frequency === 'weekly' ? parsed.days_of_week : [],
     end_date: parsed.end_type === 'on_date' ? parsed.end_date : null,
     end_after_sessions:
-      parsed.end_type === 'after' ? parsed.end_after_sessions : null,
+      parsed.end_type === 'after' || parsed.end_type === 'on_date'
+        ? parsed.end_after_sessions
+        : null,
     session_preset: EVENT_TYPE_SESSION_PRESET_OPTIONS[0],
     custom_session_count: null,
   };
@@ -301,7 +510,9 @@ function normalize_group_recurring_booking(
       parsed.allowed_frequency === 'weekly' ? parsed.days_of_week : [],
     end_date: parsed.end_type === 'on_date' ? parsed.end_date : null,
     end_after_sessions:
-      parsed.end_type === 'after' ? parsed.end_after_sessions : null,
+      parsed.end_type === 'after' || parsed.end_type === 'on_date'
+        ? parsed.end_after_sessions
+        : null,
     session_preset: custom_session_selected ? null : parsed.session_preset,
     custom_session_count: custom_session_selected
       ? parsed.custom_session_count
@@ -311,9 +522,11 @@ function normalize_group_recurring_booking(
 
 export function resolve_event_type_recurrence_for_storage(
   value: unknown,
-  format: event_type_format
+  format: event_type_format,
+  availability_mode: event_type_availability_mode = 'provider'
 ): { ok: true; value: event_type_recurrence | null } | { ok: false; message: string } {
   const parsed = parse_event_type_recurrence(value);
+  const require_event_start = availability_mode === 'custom';
 
   if (format === 'one_on_one') {
     return {
@@ -327,7 +540,7 @@ export function resolve_event_type_recurrence_for_storage(
   }
 
   if (format === 'recurring') {
-    const schedule = validate_one_time_schedule(parsed);
+    const schedule = validate_one_time_schedule(parsed, require_event_start);
     if (!schedule.ok) return schedule;
     return {
       ok: true,
@@ -346,7 +559,7 @@ export function resolve_event_type_recurrence_for_storage(
     };
   }
 
-  const booking = validate_group_recurring_booking(parsed);
+  const booking = validate_group_recurring_booking(parsed, require_event_start);
   if (!booking.ok) return booking;
 
   return {

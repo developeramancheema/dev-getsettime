@@ -46,12 +46,6 @@ const AVAILABLE_SLOTS_HINT: Record<DashboardRange, string> = {
   month: "Open slots rest of month",
 };
 
-const UPCOMING_HINT: Record<DashboardRange, string> = {
-  today: "Active later today",
-  week: "Active this week",
-  month: "Active this month",
-};
-
 const NO_SHOWS_HINT: Record<DashboardRange, string> = {
   today: "Missed today",
   week: "Missed this week",
@@ -62,7 +56,7 @@ const Dashboard: React.FC = () => {
   const { open: open_create_booking } = useCreateBookingModal();
   const { user } = useAuth();
   const { settings, availability, general } = useWorkspaceSettings();
-  const { loading, bookingsByStatus, bookingsTotal, bookingsByDay, trends } =
+  const { counts, loading, bookingsByStatus, bookingsTotal, bookingsByDay, trends } =
     useDashboardCounts(user);
 
   const [range, set_range] = useState<DashboardRange>("today");
@@ -181,16 +175,8 @@ const Dashboard: React.FC = () => {
     [range_bookings],
   );
 
-  // Upcoming = active (pending/confirmed) bookings still in the future, within range.
-  const upcoming_count = useMemo(() => {
-    const now = Date.now();
-    return range_bookings.filter((b) => {
-      const status = String(b.status ?? "").toLowerCase();
-      const active = status === "" || status === "pending" || status === "confirmed";
-      const future = b.start_at ? new Date(b.start_at).getTime() > now : false;
-      return active && future;
-    }).length;
-  }, [range_bookings]);
+  // Upcoming stays the full future total and does not follow the today/week/month filter.
+  const upcoming_count = counts.upcomingBookings;
 
   const { count: available_slots_count, loading: available_slots_loading } =
     useAvailableSlots(
@@ -304,7 +290,6 @@ const Dashboard: React.FC = () => {
         bookings_count={bookings_count}
         bookings_trend={bookings_trend}
         upcoming_count={upcoming_count}
-        upcoming_hint={UPCOMING_HINT[range]}
         available_slots_display={available_slots_display}
         available_slots_hint={AVAILABLE_SLOTS_HINT[range]}
         no_shows_count={no_shows_count}

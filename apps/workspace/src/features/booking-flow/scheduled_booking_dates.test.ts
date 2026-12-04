@@ -52,6 +52,7 @@ function runScheduledDatesTests(): void {
 
 function runBookingOpenTests(): void {
   const event_type = {
+    event_type_format: 'recurring' as const,
     availability_mode: 'custom',
     recurrence: one_time_group_recurrence(),
   };

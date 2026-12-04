@@ -576,7 +576,8 @@ export async function POST(req: NextRequest) {
     const availabilityModeFlag = parse_event_type_availability_mode(availability_mode);
     const recurrenceResult = resolve_event_type_recurrence_for_storage(
       recurrence,
-      formatFlag
+      formatFlag,
+      availabilityModeFlag
     );
     if (!recurrenceResult.ok) {
       return NextResponse.json({ error: recurrenceResult.message }, { status: 400 });
@@ -794,7 +795,8 @@ export async function PATCH(req: NextRequest) {
     const availabilityModeFlag = parse_event_type_availability_mode(availability_mode);
     const recurrenceResult = resolve_event_type_recurrence_for_storage(
       recurrence,
-      formatFlag
+      formatFlag,
+      availabilityModeFlag
     );
     if (!recurrenceResult.ok) {
       return NextResponse.json({ error: recurrenceResult.message }, { status: 400 });

@@ -52,6 +52,10 @@ import {
   uses_offered_schedule_slots,
 } from '@/lib/complete_booking_create';
 import { should_block_booking_on_external_calendar } from '@/src/features/booking-flow';
+import {
+  advance_booking_limits,
+  advance_booking_violation,
+} from '@/src/features/availability/booking_rules';
 import { assert_no_duplicate_invitee_booking_on_date } from '@/lib/invitee_duplicate_booking';
 import {
   cancel_booking_series,
@@ -60,6 +64,10 @@ import {
 } from '@/lib/booking_series_service';
 
 type DayName = "Sun" | "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat";
+
+/** Same embed as the booking detail page, so a save does not drop the event name. */
+const BOOKING_WITH_EVENT_TYPE_SELECT =
+  '*, event_types(title, duration_minutes, location_type), contacts(name, phone, email)';
 
 /** Parse YYYY-MM-DD from calendar filters as local calendar dates (not UTC midnight). */
 function parse_calendar_date_key(dateStr: string): Date | null {
@@ -517,6 +525,14 @@ export async function POST(req: NextRequest) {
       .eq('workspace_id', workspaceId)
       .single();
 
+    const advance_limits = advance_booking_limits(
+      configData?.settings as Record<string, unknown> | undefined
+    );
+    const advance_violation = advance_booking_violation(start_at, advance_limits);
+    if (advance_violation) {
+      return NextResponse.json({ error: advance_violation }, { status: 400 });
+    }
+
     const bookingServiceProviderId =
       typeof service_provider_id === 'string' && service_provider_id.trim()
         ? service_provider_id.trim()
@@ -736,6 +752,7 @@ export async function POST(req: NextRequest) {
       book_series: typeof book_series === 'boolean' ? book_series : undefined,
       timezone: tz || tzFields.provider_timezone || tzFields.customer_timezone || 'UTC',
       duration_minutes: effectiveDurationMinutes,
+      booking_window_days: advance_limits.booking_window_days,
       row: {
         workspace_id: workspaceId,
         event_type_id: event_type_id || null,
@@ -870,9 +887,6 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const {
       id,
-      event_type_id,
-      service_provider_id,
-      department_id,
       invitee_name,
       invitee_email,
       invitee_phone,
@@ -936,7 +950,7 @@ export async function PATCH(req: NextRequest) {
       }
       const { data: cancelledRow } = await supabase
         .from('bookings')
-        .select()
+        .select(BOOKING_WITH_EVENT_TYPE_SELECT)
         .eq('id', id)
         .eq('workspace_id', workspaceId)
         .maybeSingle();
@@ -944,22 +958,6 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updateData: Record<string, unknown> = {};
-    if (event_type_id !== undefined) updateData.event_type_id = event_type_id || null;
-    if (service_provider_id !== undefined) {
-      const nextProviderId = service_provider_id || null;
-      updateData.service_provider_id = nextProviderId;
-      const prevProviderId = existingRow.service_provider_id || null;
-      if (nextProviderId !== prevProviderId) {
-        updateData.service_provider_name =
-          await resolve_booking_service_provider_name_snapshot(
-            supabase,
-            getPatchServiceRoleClient(),
-            workspaceId,
-            nextProviderId
-          );
-      }
-    }
-    if (department_id !== undefined) updateData.department_id = department_id || null;
     if (invitee_name !== undefined) updateData.invitee_name = invitee_name?.trim() || null;
     if (invitee_email !== undefined) updateData.invitee_email = invitee_email?.trim() || null;
     if (invitee_phone !== undefined) {
@@ -1004,7 +1002,7 @@ export async function PATCH(req: NextRequest) {
       const effectiveDurationMinutes = await resolveEffectiveDurationForBookingRequest(
         supabase,
         workspaceId,
-        (event_type_id !== undefined ? event_type_id : existingRow.event_type_id) as string | null,
+        existingRow.event_type_id as string | null,
         (metadata !== undefined ? metadata : existingRow.metadata) as Record<string, unknown> | null
       );
       const durationValidation = validateBookingEndAt(
@@ -1025,15 +1023,19 @@ export async function PATCH(req: NextRequest) {
         .eq('workspace_id', workspaceId)
         .single();
 
+      const patch_advance_violation = advance_booking_violation(
+        start_at,
+        advance_booking_limits(patchConfig?.settings as Record<string, unknown> | undefined)
+      );
+      if (patch_advance_violation) {
+        return NextResponse.json({ error: patch_advance_violation }, { status: 400 });
+      }
+
       const patchServiceProviderId =
-        service_provider_id !== undefined
-          ? (typeof service_provider_id === 'string' && service_provider_id.trim()
-              ? service_provider_id.trim()
-              : null)
-          : typeof existingRow.service_provider_id === 'string' &&
-              existingRow.service_provider_id.trim()
-            ? existingRow.service_provider_id.trim()
-            : null;
+        typeof existingRow.service_provider_id === 'string' &&
+        existingRow.service_provider_id.trim()
+          ? existingRow.service_provider_id.trim()
+          : null;
 
       const patchAvailabilityData: AvailabilitySettings =
         patchConfig?.settings?.availability || {};
@@ -1273,8 +1275,7 @@ export async function PATCH(req: NextRequest) {
               ? existingRow.customer_timezone.trim() || null
               : null) ??
             'UTC',
-          event_type_id:
-            event_type_id !== undefined ? event_type_id : existingRow.event_type_id,
+          event_type_id: existingRow.event_type_id,
           invitee: {
             invitee_email: next_invitee_email,
             invitee_phone: next_invitee_phone,
@@ -1311,7 +1312,7 @@ export async function PATCH(req: NextRequest) {
       const duration_minutes = await resolveEffectiveDurationForBookingRequest(
         supabase,
         workspaceId,
-        (event_type_id !== undefined ? event_type_id : existingRow.event_type_id) as string | null,
+        existingRow.event_type_id as string | null,
         (metadata !== undefined ? metadata : existingRow.metadata) as Record<string, unknown> | null
       );
       const modified = await modify_series_start_time({
@@ -1335,7 +1336,7 @@ export async function PATCH(req: NextRequest) {
       .update(updateData)
       .eq('id', id)
       .eq('workspace_id', workspaceId)
-      .select()
+      .select(BOOKING_WITH_EVENT_TYPE_SELECT)
       .single();
 
     if (error) {

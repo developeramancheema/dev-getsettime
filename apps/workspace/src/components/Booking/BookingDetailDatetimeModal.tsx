@@ -21,11 +21,11 @@ import {
 } from '@/src/utils/timezone';
 import { useLocationContext } from '@app/location';
 import {
-  event_type_max_window_days,
-  event_type_min_notice_minutes,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
 } from '@/src/features/booking-flow';
+import { advance_booking_limits } from '@/src/features/availability/booking_rules';
+import { useWorkspaceSettings } from '@/src/hooks/useWorkspaceSettings';
 import { slot_occupancy_context_from_event_type } from '@/lib/booking_capacity';
 import {
   find_duplicate_invitee_booking_on_date,
@@ -210,10 +210,15 @@ export function BookingDetailDatetimeModal({
     [services, intakeServiceIds, rescheduleServiceCatalog]
   );
 
+  const { settings } = useWorkspaceSettings();
+  const advanceBooking = useMemo(
+    () => advance_booking_limits(settings as Record<string, unknown>),
+    [settings]
+  );
   const minLead = useMemo(() => {
     const reschedule_floor = mode === 'reschedule' ? 60 : 0;
-    return Math.max(reschedule_floor, event_type_min_notice_minutes(selectedType));
-  }, [mode, selectedType]);
+    return Math.max(reschedule_floor, advanceBooking.min_notice_minutes);
+  }, [mode, advanceBooking.min_notice_minutes]);
 
   const serviceProviderIdForSlots =
     effectiveProviderId ?? booking.service_provider_id?.trim() ?? null;
@@ -229,7 +234,8 @@ export function BookingDetailDatetimeModal({
     providerTimezone,
     viewerTimezone,
     dateExceptions,
-    serviceProviderIdForSlots
+    serviceProviderIdForSlots,
+    advanceBooking.booking_window_days
   );
 
   const handleSelectDate = useCallback((date: Date) => {
@@ -340,12 +346,12 @@ export function BookingDetailDatetimeModal({
     if (next_type) {
       const window_days = Math.min(
         STRIP_MAX_DAYS,
-        event_type_max_window_days(next_type) ?? STRIP_MAX_DAYS
+        advanceBooking.booking_window_days
       );
       const anchor = booking.start_at ? new Date(booking.start_at) : new Date();
       setDays(build_day_strip(window_days, anchor));
     }
-  }, [open, booking.event_type_id, booking.start_at, eventTypes]);
+  }, [open, booking.event_type_id, booking.start_at, eventTypes, advanceBooking.booking_window_days]);
 
   useEffect(() => {
     if (!open) {
@@ -609,11 +615,7 @@ export function BookingDetailDatetimeModal({
               onTimezoneChange={handleTimezoneChange}
               dateExceptions={dateExceptions}
               serviceProviderId={serviceProviderIdForSlots}
-              maxWindowDays={
-                selectedType
-                  ? event_type_max_window_days(selectedType)
-                  : undefined
-              }
+              maxWindowDays={advanceBooking.booking_window_days}
               disableStripExpansion
               retainTimeslotsWhileLoading
             />

@@ -129,7 +129,8 @@ export function uses_offered_schedule_slots(
 
 /**
  * Sessions published by an offered schedule have a fixed length, so selected
- * services must not stretch them; other formats keep the effective duration.
+ * services must not stretch them. Other formats keep the longer of the event
+ * type and the selected services.
  */
 export function event_type_session_duration_minutes(
   event_type: booking_event_type_flow_fields | null | undefined,

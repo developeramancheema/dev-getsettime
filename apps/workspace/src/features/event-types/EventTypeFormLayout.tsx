@@ -32,23 +32,18 @@ import type {
 } from "@/src/types/event_types";
 import {
   EVENT_TYPE_AVAILABILITY_MODE_OPTIONS,
-  date_part_from_datetime_local,
-  datetime_local_to_ms,
-  is_datetime_local_in_past,
   now_datetime_local,
   parse_datetime_local_input,
 } from "@/src/features/event-types/event_type_availability";
 import {
+  count_sessions_through_end_date,
   default_event_type_recurrence,
   EVENT_TYPE_RECURRENCE_AUDIENCE_OPTIONS,
   EVENT_TYPE_SESSION_PRESET_OPTIONS,
   parse_event_type_recurrence,
+  recurrence_weekday_options_for_availability,
 } from "@/src/features/event-types/event_type_recurrence";
-import {
-  default_booking_options_form_fields,
-  EVENT_TYPE_MAX_BOOKING_WINDOW_OPTIONS,
-  EVENT_TYPE_MIN_BOOKING_NOTICE_OPTIONS,
-} from "@/src/features/event-types/event_type_booking_options";
+import { default_booking_options_form_fields } from "@/src/features/event-types/event_type_booking_options";
 import { WorkspaceUserAvatar } from "@/src/components/User/WorkspaceUserAvatar";
 import {
   EventTypeAddServicePanel,
@@ -61,10 +56,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { normalizeServiceProvidersMeta } from "@/src/utils/bookingServiceAssignments";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import type { date_exception } from "@/src/types/date_exceptions";
-import {
-  calculate_recurrence_series,
-  recurrence_sessions_capacity_error,
-} from "@/src/features/event-types/event_type_recurrence_occurrences";
+import { calculate_recurrence_series } from "@/src/features/event-types/event_type_recurrence_occurrences";
 
 export {
   EVENT_TYPE_LOCATION_OPTIONS,
@@ -447,39 +439,95 @@ function first_invalid_field_key(
   return null;
 }
 
+const FORM_WEEKDAY_INDEX: Record<event_type_recurrence_weekday, number> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+};
+
+function booking_open_parts(value: string): { date: string; time: string } {
+  const trimmed = value.trim();
+  const date = trimmed.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? "";
+  const time =
+    trimmed.match(/T(\d{2}:\d{2})/)?.[1] ??
+    trimmed.match(/^(\d{2}:\d{2})$/)?.[1] ??
+    "";
+  return { date, time };
+}
+
+/** Booking opens at the start of the selected day. The time is not collected in the form. */
+function join_booking_open(date: string): string {
+  const trimmed = date.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "";
+  return `${trimmed}T00:00`;
+}
+
+function booking_open_past_message(date: string): string | null {
+  const today = now_datetime_local().slice(0, 10);
+  if (date && date < today) return "Booking start date cannot be in the past.";
+  return null;
+}
+
+function booking_open_matches_weekday(
+  date: string,
+  day: event_type_recurrence_weekday
+): boolean {
+  const [year, month, day_of_month] = date.split("-").map(Number);
+  return new Date(year, month - 1, day_of_month).getDay() === FORM_WEEKDAY_INDEX[day];
+}
+
 function apply_recurrence_schedule_step_errors(
   recurrence: event_type_form_recurrence,
   frequency: event_type_recurrence_frequency,
   errors: event_type_field_errors,
-  custom_availability: boolean,
-  custom_availability_end_date: string | null | undefined,
-  series: { ends_on: string | null; max_sessions: number | null } | null
+  series: { ends_on: string | null; max_sessions: number | null } | null,
+  require_event_start: boolean,
+  reject_past_booking_start: boolean
 ) {
-  if (!recurrence.start_date.trim()) {
-    errors.recurrence_start_date = "Start date is required.";
+  if (require_event_start && !recurrence.start_date.trim()) {
+    errors.recurrence_start_date = "Event start date is required.";
   }
-  if (!recurrence.start_time.trim()) {
-    errors.recurrence_start_time = "Time is required.";
+  if (require_event_start && !recurrence.start_time.trim()) {
+    errors.recurrence_start_time = "Event time is required.";
   }
   if (frequency === "weekly" && recurrence.days_of_week.length === 0) {
     errors.recurrence_days = "Select at least one day.";
+  }
+  const booking = booking_open_parts(recurrence.custom_availability_start);
+  if (!booking.date) {
+    errors.custom_availability_start = "Booking start date is required.";
+  } else if (
+    require_event_start &&
+    recurrence.start_date.trim() &&
+    booking.date > recurrence.start_date.trim()
+  ) {
+    errors.custom_availability_start =
+      "Booking start date must be on or before the event start date.";
+  } else if (
+    frequency === "weekly" &&
+    recurrence.days_of_week[0] &&
+    !booking_open_matches_weekday(booking.date, recurrence.days_of_week[0])
+  ) {
+    errors.custom_availability_start =
+      "Booking start date must fall on the selected day.";
+  } else if (reject_past_booking_start) {
+    const past_message = booking_open_past_message(booking.date);
+    if (past_message) errors.custom_availability_start = past_message;
   }
   if (recurrence.end_type === "on_date" && !recurrence.end_date.trim()) {
     errors.recurrence_end_date = "End date is required.";
   } else if (recurrence.end_type === "on_date" && recurrence.end_date.trim()) {
     if (
+      require_event_start &&
       recurrence.start_date.trim() &&
       recurrence.end_date < recurrence.start_date
     ) {
       errors.recurrence_end_date =
-        "End date must be on or after the start date.";
-    } else if (
-      custom_availability &&
-      custom_availability_end_date &&
-      recurrence.end_date > custom_availability_end_date
-    ) {
-      errors.recurrence_end_date =
-        "End date cannot be later than the custom availability end date.";
+        "End date must be on or after the event start date.";
     }
   }
   if (recurrence.end_type === "after") {
@@ -490,14 +538,6 @@ function apply_recurrence_schedule_step_errors(
       sessions < 1
     ) {
       errors.recurrence_end_after_sessions = "Enter at least 1 session.";
-    } else if (
-      custom_availability &&
-      series?.max_sessions != null &&
-      sessions > series.max_sessions
-    ) {
-      errors.recurrence_end_after_sessions = recurrence_sessions_capacity_error(
-        series.max_sessions
-      );
     } else if (series != null && series.ends_on == null) {
       errors.recurrence_end_after_sessions =
         "No available dates were found for this recurrence. Check the provider's working hours and date exceptions.";
@@ -745,14 +785,6 @@ export function EventTypeFormLayout({
   );
   const recurring_format = value.event_type_format === "recurring";
   const group_format = value.event_type_format === "group_class";
-  const custom_availability = value.availability_mode === "custom";
-  const custom_availability_start_date = date_part_from_datetime_local(
-    value.recurrence.custom_availability_start
-  );
-  const custom_availability_end_date = date_part_from_datetime_local(
-    value.recurrence.custom_availability_end
-  );
-
   /** Providers assigned to the chosen service, i.e. the only bookable candidates. */
   const assigned_service_providers = useMemo(() => {
     const selected_service = services.find((service) => service.id === value.service_id);
@@ -785,25 +817,18 @@ export function EventTypeFormLayout({
       start_time: value.recurrence.start_time,
       session_count: sessions,
       duration_minutes: total_min,
-      custom_availability,
-      custom_availability_start: custom_availability
-        ? value.recurrence.custom_availability_start || null
-        : null,
-      custom_availability_end: custom_availability
-        ? value.recurrence.custom_availability_end || null
-        : null,
+      custom_availability: false,
+      custom_availability_start: null,
+      custom_availability_end: null,
       provider_ids: value.service_provider_ids,
       workspace_availability,
       date_exceptions,
     });
   }, [
-    custom_availability,
     date_exceptions,
     schedule_active,
     schedule_frequency,
     total_min,
-    value.recurrence.custom_availability_end,
-    value.recurrence.custom_availability_start,
     value.recurrence.days_of_week,
     value.recurrence.end_after_sessions,
     value.recurrence.start_date,
@@ -811,6 +836,15 @@ export function EventTypeFormLayout({
     value.service_provider_ids,
     workspace_availability,
   ]);
+
+  const recurrence_weekday_options = useMemo(
+    () =>
+      recurrence_weekday_options_for_availability(
+        workspace_availability,
+        value.service_provider_ids
+      ),
+    [value.service_provider_ids, workspace_availability]
+  );
 
   // A service with a single provider leaves no choice to make, so pre-select it
   // once per service instead of forcing a click. Tracked by service id so a
@@ -832,18 +866,26 @@ export function EventTypeFormLayout({
   ]);
 
   useEffect(() => {
-    if (!custom_availability || !custom_availability_start_date) return;
-    if (value.recurrence.start_date === custom_availability_start_date) return;
+    if (!schedule_active || value.recurrence.end_type !== "on_date") return;
+    const count = count_sessions_through_end_date({
+      start_date: value.recurrence.start_date,
+      end_date: value.recurrence.end_date,
+      frequency: schedule_frequency,
+      days_of_week: value.recurrence.days_of_week,
+    });
+    if (count == null) return;
+    const next = String(count);
+    if (value.recurrence.end_after_sessions === next) return;
     patch({
       recurrence: {
         ...value.recurrence,
-        start_date: custom_availability_start_date,
+        end_after_sessions: next,
       },
     });
   }, [
-    custom_availability,
-    custom_availability_start_date,
     patch,
+    schedule_active,
+    schedule_frequency,
     value.recurrence,
   ]);
 
@@ -882,23 +924,22 @@ export function EventTypeFormLayout({
         } else if (value.service_provider_ids.length === 0) {
           errors.service_provider_ids = "Select at least one provider.";
         }
-        if (custom_availability) {
-          const start = value.recurrence.custom_availability_start.trim();
-          const end = value.recurrence.custom_availability_end.trim();
-          const start_ms = start ? datetime_local_to_ms(start) : null;
-          const end_ms = end ? datetime_local_to_ms(end) : null;
-          if (!start) {
-            errors.custom_availability_start =
-              "Start date and time is required.";
-          } else if (editingId == null && is_datetime_local_in_past(start)) {
-            errors.custom_availability_start =
-              "Start date and time cannot be in the past.";
+        if (value.availability_mode === "custom" && editingId == null) {
+          const now_local = now_datetime_local();
+          const today = now_local.slice(0, 10);
+          const now_time = now_local.slice(11, 16);
+          const start_date = value.recurrence.start_date.trim();
+          const start_time = value.recurrence.start_time.trim();
+          if (start_date && start_date < today) {
+            errors.recurrence_start_date = "Event start date cannot be in the past.";
           }
-          if (!end) {
-            errors.custom_availability_end = "End date and time is required.";
-          } else if (start_ms != null && end_ms != null && end_ms <= start_ms) {
-            errors.custom_availability_end =
-              "End date and time must be later than the start date and time.";
+          const event_day_is_today = !start_date || start_date === today;
+          if (
+            start_time &&
+            ((start_date && start_date < today) ||
+              (event_day_is_today && start_time < now_time))
+          ) {
+            errors.recurrence_start_time = "Event time cannot be in the past.";
           }
         }
       }
@@ -915,9 +956,9 @@ export function EventTypeFormLayout({
             value.recurrence,
             value.recurrence.frequency,
             errors,
-            custom_availability,
-            custom_availability_end_date,
-            series_preview
+            series_preview,
+            value.availability_mode === "custom",
+            editingId == null
           );
         }
         if (group_format && value.recurrence.enabled) {
@@ -925,9 +966,9 @@ export function EventTypeFormLayout({
             value.recurrence,
             value.recurrence.allowed_frequency,
             errors,
-            custom_availability,
-            custom_availability_end_date,
-            series_preview
+            series_preview,
+            value.availability_mode === "custom",
+            editingId == null
           );
           if (value.recurrence.allow_custom_count) {
             const custom_count = parseInt(
@@ -944,6 +985,15 @@ export function EventTypeFormLayout({
             }
           }
         }
+        const weekly_schedule =
+          (recurring_format && value.recurrence.frequency === "weekly") ||
+          (group_format &&
+            value.recurrence.enabled &&
+            value.recurrence.allowed_frequency === "weekly");
+        if (weekly_schedule && recurrence_weekday_options.length === 0) {
+          errors.recurrence_days =
+            "Turn on at least one day with working hours in Availability settings.";
+        }
       }
 
       return errors;
@@ -951,17 +1001,17 @@ export function EventTypeFormLayout({
     [
       assigned_service_providers.length,
       capacity_locked,
-      custom_availability,
-      custom_availability_end_date,
       editingId,
       group_format,
       recurring_format,
+      recurrence_weekday_options,
       self_assign_option,
       series_preview,
       show_service_provider_field,
       total_min,
       value.capacity_per_slot,
       value.department_id,
+      value.availability_mode,
       value.location_types.length,
       value.recurrence.allow_custom_count,
       value.recurrence.audience,
@@ -969,6 +1019,7 @@ export function EventTypeFormLayout({
       value.recurrence.custom_availability_start,
       value.recurrence.custom_session_count,
       value.recurrence.days_of_week.length,
+      value.recurrence.allowed_frequency,
       value.recurrence.enabled,
       value.recurrence.end_after_sessions,
       value.recurrence.end_date,
@@ -1094,21 +1145,6 @@ export function EventTypeFormLayout({
       ) {
         clear("service_provider_ids");
       }
-      if (!custom_availability) {
-        clear("custom_availability_start");
-        clear("custom_availability_end");
-      } else {
-        const start = value.recurrence.custom_availability_start.trim();
-        const end = value.recurrence.custom_availability_end.trim();
-        if (start && (editingId != null || !is_datetime_local_in_past(start))) {
-          clear("custom_availability_start");
-        }
-        const start_ms = start ? datetime_local_to_ms(start) : null;
-        const end_ms = end ? datetime_local_to_ms(end) : null;
-        if (end && (start_ms == null || end_ms == null || end_ms > start_ms)) {
-          clear("custom_availability_end");
-        }
-      }
       const schedule_active =
         recurring_format || (group_format && value.recurrence.enabled);
       const schedule_frequency = recurring_format
@@ -1116,15 +1152,52 @@ export function EventTypeFormLayout({
         : value.recurrence.allowed_frequency;
 
       if (!schedule_active) {
+        clear("custom_availability_start");
+        clear("custom_availability_end");
+      } else {
+        const booking = booking_open_parts(value.recurrence.custom_availability_start);
+        const event_start = value.recurrence.start_date.trim();
+        const selected_day = value.recurrence.days_of_week[0];
+        const limit_to_event = value.availability_mode === "custom";
+        const booking_ok =
+          Boolean(booking.date) &&
+          (!limit_to_event || !event_start || booking.date <= event_start) &&
+          (schedule_frequency !== "weekly" ||
+            !selected_day ||
+            booking_open_matches_weekday(booking.date, selected_day)) &&
+          (editingId != null || !booking_open_past_message(booking.date));
+        if (booking_ok) clear("custom_availability_start");
+        clear("custom_availability_end");
+      }
+
+      if (value.availability_mode !== "custom") {
+        clear("recurrence_start_date");
+        clear("recurrence_start_time");
+      }
+      if (!schedule_active) {
         clear("recurrence_days");
         clear("recurrence_start_date");
         clear("recurrence_start_time");
         clear("recurrence_end_date");
         clear("recurrence_end_after_sessions");
       }
+      if (schedule_active && value.availability_mode === "custom") {
+        const now_local = now_datetime_local();
+        const today = now_local.slice(0, 10);
+        const now_time = now_local.slice(11, 16);
+        const start_date = value.recurrence.start_date.trim();
+        const start_time = value.recurrence.start_time.trim();
+        const date_in_past = editingId == null && Boolean(start_date) && start_date < today;
+        const event_day_is_today = !start_date || start_date === today;
+        const time_in_past =
+          editingId == null &&
+          Boolean(start_time) &&
+          ((Boolean(start_date) && start_date < today) ||
+            (event_day_is_today && start_time < now_time));
+        if (start_date && !date_in_past) clear("recurrence_start_date");
+        if (start_time && !time_in_past) clear("recurrence_start_time");
+      }
       if (schedule_active) {
-        if (value.recurrence.start_date.trim()) clear("recurrence_start_date");
-        if (value.recurrence.start_time.trim()) clear("recurrence_start_time");
         if (
           schedule_frequency !== "weekly" ||
           value.recurrence.days_of_week.length > 0
@@ -1136,12 +1209,11 @@ export function EventTypeFormLayout({
         } else if (value.recurrence.end_date.trim()) {
           const end_date = value.recurrence.end_date;
           const start_date = value.recurrence.start_date.trim();
-          const after_start = !start_date || end_date >= start_date;
-          const before_custom_end =
-            !custom_availability ||
-            !custom_availability_end_date ||
-            end_date <= custom_availability_end_date;
-          if (after_start && before_custom_end) {
+          const before_event_start =
+            value.availability_mode === "custom" &&
+            Boolean(start_date) &&
+            end_date < start_date;
+          if (!before_event_start) {
             clear("recurrence_end_date");
           }
         }
@@ -1153,16 +1225,11 @@ export function EventTypeFormLayout({
             value.recurrence.end_after_sessions.trim() !== "" &&
             Number.isFinite(sessions) &&
             sessions >= 1;
-          const overflow =
-            custom_availability &&
-            series_preview?.max_sessions != null &&
-            valid_count &&
-            sessions > series_preview.max_sessions;
           const missing_dates =
             series_preview != null &&
             series_preview.ends_on == null &&
             valid_count;
-          if (valid_count && !overflow && !missing_dates) {
+          if (valid_count && !missing_dates) {
             clear("recurrence_end_after_sessions");
           }
         }
@@ -1186,8 +1253,6 @@ export function EventTypeFormLayout({
   }, [
     assigned_service_providers.length,
     capacity_locked,
-    custom_availability,
-    custom_availability_end_date,
     editingId,
     group_format,
     recurring_format,
@@ -1195,9 +1260,9 @@ export function EventTypeFormLayout({
     total_min,
     value.capacity_per_slot,
     value.department_id,
+    value.availability_mode,
     value.location_types.length,
     value.recurrence.allow_custom_count,
-    value.recurrence.custom_availability_end,
     value.recurrence.custom_availability_start,
     value.recurrence.custom_session_count,
     value.recurrence.days_of_week.length,
@@ -1542,10 +1607,6 @@ export function EventTypeFormLayout({
 
   const on_format_change = (next_format: event_type_format) => {
     const one_time = next_format === "recurring";
-    const synced_start =
-      custom_availability && custom_availability_start_date
-        ? custom_availability_start_date
-        : value.recurrence.start_date;
     const next_audience = one_time ? value.recurrence.audience : "single";
     patch({
       event_type_format: next_format,
@@ -1556,10 +1617,6 @@ export function EventTypeFormLayout({
         ...value.recurrence,
         enabled: false,
         audience: next_audience,
-        start_date:
-          one_time && !synced_start.trim()
-            ? new Date().toISOString().slice(0, 10)
-            : synced_start,
       },
     });
   };
@@ -1687,6 +1744,26 @@ export function EventTypeFormLayout({
     end_after_sessions: value.recurrence.end_after_sessions,
   };
 
+  const booking_open = booking_open_parts(value.recurrence.custom_availability_start);
+  const on_booking_start_change = (next: { date?: string }) => {
+    const date = next.date !== undefined ? next.date : booking_open.date;
+    patch_recurrence({
+      custom_availability_start: join_booking_open(date),
+    });
+  };
+
+  const on_weekly_day_change = (day: event_type_recurrence_weekday) => {
+    const current = booking_open_parts(value.recurrence.custom_availability_start);
+    const [year, month, day_of_month] = current.date.split("-").map(Number);
+    const clear_date =
+      Boolean(current.date) &&
+      new Date(year, month - 1, day_of_month).getDay() !== FORM_WEEKDAY_INDEX[day];
+    patch_recurrence({
+      days_of_week: [day],
+      ...(clear_date ? { custom_availability_start: "" } : {}),
+    });
+  };
+
   const recurrence_series_schedule_common_props = {
     recurrence: recurrence_series_schedule_slice,
     on_recurrence_patch: patch_recurrence,
@@ -1694,13 +1771,15 @@ export function EventTypeFormLayout({
     field_errors,
     clear_field_error,
     field_error_message,
-    custom_availability,
-    custom_availability_start_date,
-    custom_availability_end_date,
+    event_start_date: value.recurrence.start_date,
+    limit_booking_start_to_event: value.availability_mode === "custom",
+    booking_start_date: booking_open.date,
+    on_booking_start_change,
+    on_weekly_day_change,
     ends_on_date: series_preview?.ends_on ?? null,
-    max_fitting_sessions: series_preview?.max_sessions ?? null,
     series_ready: series_preview != null,
     digit_key_filter,
+    weekday_options: recurrence_weekday_options,
   };
 
   const group_recurring_booking_options = value.recurrence.enabled ? (
@@ -1924,20 +2003,8 @@ export function EventTypeFormLayout({
     </div>
   );
 
-  const recurring_series_schedule = (
-    <EventTypeRecurrenceSeriesSchedule
-      {...recurrence_series_schedule_common_props}
-      frequency={value.recurrence.frequency}
-      on_frequency_change={(next) => patch_recurrence({ frequency: next })}
-      frequency_label="Recurring"
-      end_radio_name="event-type-recurrence-end"
-    />
-  );
-
-  const recurring_settings_section = (
-    <div className={booking_pattern_section_class}>
-      <h4 className="text-sm font-bold text-slate-900">One Time settings</h4>
-
+  const one_time_attendees_fields = (
+    <>
       <div>
         <span className="mb-2 block text-sm font-medium text-slate-700">
           Attendees<span className="text-red-500">*</span>
@@ -2005,7 +2072,23 @@ export function EventTypeFormLayout({
           {field_error_message("capacity_per_slot", "event-type-capacity-error")}
         </label>
       ) : null}
+    </>
+  );
 
+  const recurring_series_schedule = (
+    <EventTypeRecurrenceSeriesSchedule
+      {...recurrence_series_schedule_common_props}
+      frequency={value.recurrence.frequency}
+      on_frequency_change={(next) => patch_recurrence({ frequency: next })}
+      frequency_label="Recurring"
+      end_radio_name="event-type-recurrence-end"
+      footer={one_time_attendees_fields}
+    />
+  );
+
+  const recurring_settings_section = (
+    <div className={booking_pattern_section_class}>
+      <h4 className="text-sm font-bold text-slate-900">One Time settings</h4>
       {recurring_series_schedule}
     </div>
   );
@@ -2367,7 +2450,7 @@ export function EventTypeFormLayout({
                           Schedule & Availability
                         </h3>
                         <p className="mt-0.5 text-sm text-slate-500">
-                          Set when this event is available for booking.
+                          Set when this event starts.
                         </p>
                       </div>
                     </div>
@@ -2404,23 +2487,6 @@ export function EventTypeFormLayout({
                                 className="mt-1 h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                 checked={selected}
                                 onChange={() => {
-                                  if (option.value === "custom") {
-                                    const start =
-                                      value.recurrence.custom_availability_start.trim() ||
-                                      now_datetime_local();
-                                    const start_date =
-                                      date_part_from_datetime_local(start) ||
-                                      value.recurrence.start_date;
-                                    patch({
-                                      availability_mode: option.value,
-                                      recurrence: {
-                                        ...value.recurrence,
-                                        custom_availability_start: start,
-                                        start_date,
-                                      },
-                                    });
-                                    return;
-                                  }
                                   patch({ availability_mode: option.value });
                                 }}
                               />
@@ -2438,73 +2504,66 @@ export function EventTypeFormLayout({
                       </div>
                     </div>
 
-                    {custom_availability ? (
-                      <div className="grid gap-4">
+                    {value.availability_mode === "custom" ? (
+                      <div className="grid gap-4 sm:grid-cols-2">
                         <div className="block">
                           <span className="mb-2 block text-sm font-medium text-slate-700">
-                            Start date & time<span className="text-red-500">*</span>
+                            Event start date
+                            {schedule_active ? (
+                              <span className="text-red-500">*</span>
+                            ) : null}
                           </span>
                           <DateTimePicker
-                            value={value.recurrence.custom_availability_start}
-                            min={editingId == null ? now_datetime_local() : undefined}
-                            onChange={(next_start) => {
-                              const start_date =
-                                date_part_from_datetime_local(next_start) ||
-                                value.recurrence.start_date;
-                              if (
-                                next_start.trim() &&
-                                !is_datetime_local_in_past(next_start)
-                              ) {
-                                clear_field_error("custom_availability_start");
+                            date
+                            time={false}
+                            value={value.recurrence.start_date}
+                            min={now_datetime_local().slice(0, 10)}
+                            onChange={(next_date) => {
+                              if (next_date.trim()) {
+                                clear_field_error("recurrence_start_date");
                               }
-                              patch_recurrence({
-                                custom_availability_start: next_start,
-                                start_date,
-                              });
+                              patch_recurrence({ start_date: next_date });
                             }}
-                            invalid={!!field_errors.custom_availability_start}
-                            error_id="event-type-custom-availability-start-error"
-                            focus_key="custom_availability_start"
+                            invalid={!!field_errors.recurrence_start_date}
+                            error_id="event-type-event-start-date-error"
+                            focus_key="recurrence_start_date"
                           />
                           {field_error_message(
-                            "custom_availability_start",
-                            "event-type-custom-availability-start-error"
+                            "recurrence_start_date",
+                            "event-type-event-start-date-error"
                           )}
                         </div>
                         <div className="block">
                           <span className="mb-2 block text-sm font-medium text-slate-700">
-                            End date & time<span className="text-red-500">*</span>
+                            Event time
+                            {schedule_active ? (
+                              <span className="text-red-500">*</span>
+                            ) : null}
                           </span>
                           <DateTimePicker
-                            value={value.recurrence.custom_availability_end}
+                            date={false}
+                            time
+                            value={value.recurrence.start_time}
                             min={
-                              value.recurrence.custom_availability_start ||
-                              now_datetime_local()
-                                ? value.recurrence.custom_availability_start
-                                : now_datetime_local()
+                              !value.recurrence.start_date.trim() ||
+                              value.recurrence.start_date.trim() ===
+                                now_datetime_local().slice(0, 10)
+                                ? now_datetime_local()
+                                : undefined
                             }
-                            onChange={(next_end) => {
-                              const start_ms = datetime_local_to_ms(
-                                value.recurrence.custom_availability_start
-                              );
-                              const end_ms = datetime_local_to_ms(next_end);
-                              if (
-                                next_end.trim() &&
-                                (start_ms == null ||
-                                  end_ms == null ||
-                                  end_ms > start_ms)
-                              ) {
-                                clear_field_error("custom_availability_end");
+                            onChange={(next_time) => {
+                              if (next_time.trim()) {
+                                clear_field_error("recurrence_start_time");
                               }
-                              patch_recurrence({ custom_availability_end: next_end });
+                              patch_recurrence({ start_time: next_time });
                             }}
-                            invalid={!!field_errors.custom_availability_end}
-                            error_id="event-type-custom-availability-end-error"
-                            focus_key="custom_availability_end"
+                            invalid={!!field_errors.recurrence_start_time}
+                            error_id="event-type-event-start-time-error"
+                            focus_key="recurrence_start_time"
                           />
                           {field_error_message(
-                            "custom_availability_end",
-                            "event-type-custom-availability-end-error"
+                            "recurrence_start_time",
+                            "event-type-event-start-time-error"
                           )}
                         </div>
                       </div>
@@ -2573,7 +2632,7 @@ export function EventTypeFormLayout({
                           Booking Pattern
                         </h3>
                         <p className="mt-0.5 text-sm text-slate-500">
-                          Set how often this event repeats.
+                          Set when booking opens and when this event ends.
                         </p>
                       </div>
                     </div>
@@ -2742,56 +2801,6 @@ export function EventTypeFormLayout({
                         <span className="h-5 w-5 rounded-full bg-white shadow" />
                       </button>
                     </div>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-bold text-slate-900">
-                        Minimum booking notice
-                      </span>
-                      <div className="relative">
-                        <select
-                          value={value.min_booking_notice_minutes}
-                          onChange={(e) =>
-                            patch({ min_booking_notice_minutes: e.target.value })
-                          }
-                          className={panel_select_class()}
-                        >
-                          {EVENT_TYPE_MIN_BOOKING_NOTICE_OPTIONS.map((option) => (
-                            <option key={option.value} value={String(option.value)}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <LuChevronDown
-                          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                          aria-hidden
-                        />
-                      </div>
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-bold text-slate-900">
-                        Maximum booking window
-                      </span>
-                      <div className="relative">
-                        <select
-                          value={value.max_booking_window_days}
-                          onChange={(e) =>
-                            patch({ max_booking_window_days: e.target.value })
-                          }
-                          className={panel_select_class()}
-                        >
-                          {EVENT_TYPE_MAX_BOOKING_WINDOW_OPTIONS.map((option) => (
-                            <option key={option.value} value={String(option.value)}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <LuChevronDown
-                          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                          aria-hidden
-                        />
-                      </div>
-                    </label>
                   </div>
                 </div>
               ) : null}

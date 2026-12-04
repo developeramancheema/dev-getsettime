@@ -8,6 +8,7 @@ import { useAutoSelectSoleBookingOptions } from '@/src/hooks/useAutoSelectSoleBo
 import { useAutoAdvanceSkippableBookingSteps } from '@/src/hooks/useAutoAdvanceSkippableBookingSteps';
 import { useBookingStepStates } from '@/src/hooks/useBookingStepStates';
 import { useTimeslots } from '@/src/hooks/useTimeslots';
+import { advance_booking_limits } from '@/src/features/availability/booking_rules';
 import { useIntakeValidation } from '@/src/hooks/useIntakeValidation';
 import { useBookingStepFlow } from '@/src/hooks/useBookingStepFlow';
 import { useBookSeriesOption } from '@/src/hooks/useBookSeriesOption';
@@ -59,7 +60,6 @@ import {
 } from '@/src/utils/booking_step_navigation';
 import {
   booking_step_number,
-  event_type_max_window_days,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
   department_step_is_ready,
@@ -204,6 +204,7 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
     workspaceOwnerAdminNotice,
     meetingOptions,
     bookingStepOrder,
+    workspaceSettings,
     workspaceHostProfileHighlights,
     providerHostProfileHighlights,
   } = useEmbedBookingFormData({
@@ -392,18 +393,28 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
   const providerTimezone = resolveProviderTimezone(generalSettings?.timezone, viewerTimezone);
   const workspaceTimezoneConfigured = isWorkspaceTimezoneConfigured(generalSettings?.timezone);
 
+  const advanceBooking = useMemo(
+    () => advance_booking_limits(workspaceSettings),
+    [workspaceSettings]
+  );
+  const bookingNoticeMinutes = Math.max(
+    isRescheduleMode ? 60 : 0,
+    advanceBooking.min_notice_minutes
+  );
+
   const timeslots = useTimeslots(
     selectedType,
     selectedDate,
     availabilitySettings,
     existingBookings,
-    isRescheduleMode ? 60 : 0,
+    bookingNoticeMinutes,
     selectedServiceIds,
     serviceCatalogForSlots,
     providerTimezone,
     viewerTimezone,
     dateExceptions,
-    effectiveProviderId
+    effectiveProviderId,
+    advanceBooking.booking_window_days
   );
 
   const handleSelectDate = useCallback((date: Date) => {
@@ -1244,7 +1255,7 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
                   <Step3DateTime
                     selectedDate={selectedDate}
                     selectedTime={selectedTime}
-                    minLeadTimeMinutes={isRescheduleMode ? 60 : 0}
+                    minLeadTimeMinutes={bookingNoticeMinutes}
                     timeslots={timeslots}
                     days={days}
                     currentMonth={currentMonth}
@@ -1292,7 +1303,7 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
                     bookSeries={bookSeries}
                     onBookSeriesChange={setBookSeries}
                     showBookSeriesOption={showBookSeriesOption}
-                    maxWindowDays={event_type_max_window_days(selectedType)}
+                    maxWindowDays={advanceBooking.booking_window_days}
                     allowAutoAdvance={!isRescheduleMode && !disableAutoAdvance}
                   />
                 </Suspense>

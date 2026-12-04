@@ -65,6 +65,8 @@ export type date_time_picker_props = {
   readOnly?: boolean;
   /** When set, clicking the trigger calls this instead of opening the built-in picker. */
   onTriggerClick?: () => void;
+  /** Extra calendar days that cannot be selected, such as the wrong weekday. */
+  is_day_disabled?: (iso_date: string) => boolean;
 };
 
 type picker_parts = {
@@ -317,7 +319,12 @@ function parse_min_date(
     const parsed = parse_iso_date_input(min);
     return parsed ? new Date(`${parsed}T00:00`) : null;
   }
-  return null;
+  const parsed_time = parse_datetime_local_input(min) ?? parse_time_input(min);
+  if (!parsed_time) return null;
+  if (parsed_time.includes("T")) return new Date(parsed_time);
+  const [hour, minute] = parsed_time.split(":").map((part) => parseInt(part, 10));
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
 }
 
 function parse_max_iso(max: string | undefined): string | null {
@@ -339,6 +346,7 @@ export function DateTimePicker({
   disabled = false,
   readOnly = false,
   onTriggerClick,
+  is_day_disabled,
 }: date_time_picker_props) {
   const { show_date, show_time } = resolve_modes(date_prop, time_prop);
   const locked = disabled || readOnly;
@@ -455,11 +463,15 @@ export function DateTimePicker({
   };
 
   const commit_date = (next: picker_parts) => {
-    onChange(iso_date_from_parts(next));
+    const next_iso = iso_date_from_parts(next);
+    if (min_iso && next_iso < min_iso) return;
+    if (max_iso && next_iso > max_iso) return;
+    onChange(next_iso);
     set_open(false);
   };
 
   const commit_time = (next: picker_parts) => {
+    if (is_before_min(next, min_date)) return;
     onChange(time_from_parts(next.hour_12, next.minute, next.period));
     set_open(false);
   };
@@ -506,8 +518,7 @@ export function DateTimePicker({
     }
   };
 
-  const draft_before_min =
-    show_date && show_time ? is_before_min(draft, min_date) : false;
+  const draft_before_min = show_time && is_before_min(draft, min_date);
 
   const prev_month_disabled =
     min_date != null &&
@@ -698,6 +709,12 @@ export function DateTimePicker({
                     );
                     out_of_range = cell_ms < min_start;
                   }
+                  if (
+                    !out_of_range &&
+                    is_day_disabled?.(iso_date_from_date(cell))
+                  ) {
+                    out_of_range = true;
+                  }
 
                   return (
                     <button
@@ -759,10 +776,11 @@ export function DateTimePicker({
                     >
                       <div style={{ height: TIME_LIST_SPACER }} />
                       {HOURS_12.map((hour) => {
-                        const hour_disabled =
-                          show_date && show_time
-                            ? is_hour_before_min(hour, draft, min_date)
-                            : false;
+                        const hour_disabled = is_hour_before_min(
+                          hour,
+                          draft,
+                          min_date
+                        );
                         return (
                           <button
                             key={hour}
@@ -775,12 +793,10 @@ export function DateTimePicker({
                             disabled={hour_disabled}
                             onClick={() =>
                               set_draft((prev) =>
-                                show_date && show_time
-                                  ? clamp_parts_to_min(
-                                      { ...prev, hour_12: hour },
-                                      min_date
-                                    )
-                                  : { ...prev, hour_12: hour }
+                                clamp_parts_to_min(
+                                  { ...prev, hour_12: hour },
+                                  min_date
+                                )
                               )
                             }
                             className={scroll_item_class(
@@ -815,10 +831,11 @@ export function DateTimePicker({
                     >
                       <div style={{ height: TIME_LIST_SPACER }} />
                       {MINUTES.map((minute) => {
-                        const minute_disabled =
-                          show_date && show_time
-                            ? is_minute_before_min(minute, draft, min_date)
-                            : false;
+                        const minute_disabled = is_minute_before_min(
+                          minute,
+                          draft,
+                          min_date
+                        );
                         return (
                           <button
                             key={minute}
@@ -831,12 +848,7 @@ export function DateTimePicker({
                             disabled={minute_disabled}
                             onClick={() =>
                               set_draft((prev) =>
-                                show_date && show_time
-                                  ? clamp_parts_to_min(
-                                      { ...prev, minute },
-                                      min_date
-                                    )
-                                  : { ...prev, minute }
+                                clamp_parts_to_min({ ...prev, minute }, min_date)
                               )
                             }
                             className={scroll_item_class(
@@ -861,10 +873,11 @@ export function DateTimePicker({
                     aria-label="AM or PM"
                   >
                     {(["AM", "PM"] as const).map((period) => {
-                      const period_disabled =
-                        show_date && show_time
-                          ? is_period_before_min(period, draft, min_date)
-                          : false;
+                      const period_disabled = is_period_before_min(
+                        period,
+                        draft,
+                        min_date
+                      );
                       return (
                         <button
                           key={period}
@@ -872,12 +885,7 @@ export function DateTimePicker({
                           disabled={period_disabled}
                           onClick={() =>
                             set_draft((prev) =>
-                              show_date && show_time
-                                ? clamp_parts_to_min(
-                                    { ...prev, period },
-                                    min_date
-                                  )
-                                : { ...prev, period }
+                              clamp_parts_to_min({ ...prev, period }, min_date)
                             )
                           }
                           className={`rounded-md px-2 py-1.5 text-xs font-semibold ${
