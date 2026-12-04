@@ -161,10 +161,21 @@ export function BookingDetailsWithActions({
       });
       const json = await res.json().catch(() => ({}));
       throw_if_booking_api_error(res, json, 'Update failed');
-      if (json?.data) onBookingUpdated(json.data as Booking);
-      return json?.data as Booking | undefined;
+      if (!json?.data) return undefined;
+      const incoming = json.data as Booking;
+      const updated: Booking = {
+        ...booking,
+        ...incoming,
+        event_types: incoming.event_types?.title
+          ? incoming.event_types
+          : booking.event_types,
+        contacts: incoming.contacts ?? booking.contacts,
+        creator: incoming.creator ?? booking.creator,
+      };
+      onBookingUpdated(updated);
+      return updated;
     },
-    [booking.id, onBookingUpdated]
+    [booking, onBookingUpdated]
   );
 
   const onSaveAdminNotice: NonNullable<BookingDetailsCardProps['onSaveAdminNotice']> =
@@ -426,8 +437,6 @@ export function BookingDetailsWithActions({
         }
 
         const updated = await patch_booking_json({
-          department_id: payload.department_id,
-          service_provider_id: payload.service_provider_id,
           status: payload.status,
           metadata: meta,
         });
@@ -527,6 +536,7 @@ export function BookingDetailsWithActions({
         services={services}
         departments={departments}
         serviceProviders={serviceProviders}
+        eventTypes={eventTypesEntities}
         workspace_owner={workspace_owner ?? undefined}
         workspace_owner_user_id={workspace_owner_user_id ?? undefined}
         onSaveAdminNotice={onSaveAdminNotice}

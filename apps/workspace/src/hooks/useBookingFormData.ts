@@ -36,6 +36,7 @@ import {
 } from '@/lib/booking_capacity';
 import { parse_event_type_recurrence } from '@/src/features/event-types/event_type_recurrence';
 import { useWorkspaceSettings } from '@/src/hooks/useWorkspaceSettings';
+import { advance_booking_limits } from '@/src/features/availability/booking_rules';
 import {
   resolve_member_profile_highlights,
   resolve_workspace_owner_profile_highlights,
@@ -100,6 +101,11 @@ export function useBookingFormData({
     workspaceLogo: cachedWorkspaceLogo,
     loading: workspaceSettingsLoading,
   } = useWorkspaceSettings();
+  const bookingWindowDays = useMemo(
+    () =>
+      advance_booking_limits(workspaceSettings as Record<string, unknown>).booking_window_days,
+    [workspaceSettings]
+  );
   const { members: workspaceUsers } = useWorkspaceUsers();
   const workspaceMembers = useMemo<TeamMemberRow[]>(
     () =>
@@ -433,11 +439,12 @@ export function useBookingFormData({
       event_type: eventTypeForFetch,
       provider_timezone: providerTimezone,
       duration_minutes: duration,
+      booking_window_days: bookingWindowDays,
     });
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return `${fmt(rangeStart)}|${fmt(rangeEnd)}|${providerTimezone}|${duration}`;
-  }, [days, eventTypeForFetch, general?.timezone]);
+  }, [days, eventTypeForFetch, general?.timezone, bookingWindowDays]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -459,6 +466,7 @@ export function useBookingFormData({
       event_type: eventTypeForFetch,
       provider_timezone: providerTimezone,
       duration_minutes: duration,
+      booking_window_days: bookingWindowDays,
     });
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -542,6 +550,7 @@ export function useBookingFormData({
     days,
     eventTypeForFetch,
     general?.timezone,
+    bookingWindowDays,
   ]);
 
   useEffect(() => {
@@ -564,6 +573,7 @@ export function useBookingFormData({
       event_type: eventTypeForFetch,
       provider_timezone: providerTimezone,
       duration_minutes: duration,
+      booking_window_days: bookingWindowDays,
     });
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -608,6 +618,7 @@ export function useBookingFormData({
     days,
     eventTypeForFetch,
     general?.timezone,
+    bookingWindowDays,
   ]);
 
   useEffect(() => {

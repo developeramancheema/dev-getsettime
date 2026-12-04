@@ -1,18 +1,15 @@
 "use client";
 
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import { useEffect, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { LuChevronDown } from "react-icons/lu";
 import { DateTimePicker } from "@/src/components/molecules/DateTimePicker";
 import {
-  datetime_local_from_date_and_time,
-  format_iso_date_label,
   format_iso_date_long,
   now_datetime_local,
-  parse_datetime_local_input,
 } from "@/src/features/event-types/event_type_availability";
 import {
   EVENT_TYPE_RECURRENCE_FREQUENCY_OPTIONS,
-  EVENT_TYPE_RECURRENCE_WEEKDAY_OPTIONS,
+  type recurrence_weekday_option,
 } from "@/src/features/event-types/event_type_recurrence";
 import type {
   event_type_recurrence_end_type,
@@ -20,12 +17,29 @@ import type {
   event_type_recurrence_weekday,
 } from "@/src/types/event_types";
 
+const BOOKING_WEEKDAY_INDEX: Record<event_type_recurrence_weekday, number> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+};
+
+function iso_weekday_index(iso: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day).getDay();
+}
+
 export type recurrence_series_schedule_field_error_key =
   | "recurrence_days"
   | "recurrence_start_date"
   | "recurrence_start_time"
   | "recurrence_end_date"
-  | "recurrence_end_after_sessions";
+  | "recurrence_end_after_sessions"
+  | "custom_availability_start";
 
 export type recurrence_series_schedule_recurrence = {
   days_of_week: event_type_recurrence_weekday[];
@@ -50,14 +64,21 @@ type EventTypeRecurrenceSeriesScheduleProps = {
     key: recurrence_series_schedule_field_error_key,
     id: string
   ) => ReactNode;
-  custom_availability: boolean;
-  custom_availability_start_date: string | null;
-  custom_availability_end_date: string | null;
+  /** Event start from Schedule & Availability. Booking cannot open after this date. */
+  event_start_date: string;
+  /** Custom availability keeps booking open on or before the event start. */
+  limit_booking_start_to_event: boolean;
+  booking_start_date: string;
+  on_booking_start_change: (next: { date?: string }) => void;
+  on_weekly_day_change: (day: event_type_recurrence_weekday) => void;
   ends_on_date: string | null;
-  max_fitting_sessions: number | null;
   series_ready: boolean;
   digit_key_filter: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
   show_heading?: boolean;
+  /** Enabled Weekly Hours days, Monday–Sunday. */
+  weekday_options: readonly recurrence_weekday_option[];
+  /** Rendered inside the schedule card, after the sessions field. */
+  footer?: ReactNode;
 };
 
 export function EventTypeRecurrenceSeriesSchedule({
@@ -71,32 +92,35 @@ export function EventTypeRecurrenceSeriesSchedule({
   field_errors,
   clear_field_error,
   field_error_message,
-  custom_availability,
-  custom_availability_start_date,
-  custom_availability_end_date,
+  event_start_date,
+  limit_booking_start_to_event,
+  booking_start_date,
+  on_booking_start_change,
+  on_weekly_day_change,
   ends_on_date,
-  max_fitting_sessions,
   series_ready,
   digit_key_filter,
   show_heading = true,
+  weekday_options,
+  footer = null,
 }: EventTypeRecurrenceSeriesScheduleProps) {
   const requested_sessions = parseInt(recurrence.end_after_sessions, 10);
-  const sessions_overflow =
-    custom_availability &&
-    recurrence.end_type === "after" &&
-    Number.isFinite(requested_sessions) &&
-    requested_sessions >= 1 &&
-    max_fitting_sessions != null &&
-    requested_sessions > max_fitting_sessions;
   const sessions_unavailable =
     series_ready &&
     recurrence.end_type === "after" &&
     Number.isFinite(requested_sessions) &&
     requested_sessions >= 1 &&
-    !sessions_overflow &&
     !ends_on_date;
   const sessions_error_id = "event-type-recurrence-sessions-error";
   const ends_on_label = ends_on_date ? format_iso_date_long(ends_on_date) : "";
+  const selected_day = recurrence.days_of_week[0] ?? null;
+  const selected_day_allowed =
+    selected_day != null && weekday_options.some((day) => day.value === selected_day);
+
+  useEffect(() => {
+    if (frequency !== "weekly" || selected_day == null || selected_day_allowed) return;
+    on_recurrence_patch({ days_of_week: [] });
+  }, [frequency, on_recurrence_patch, selected_day, selected_day_allowed]);
   return (
     <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
       {show_heading ? (
@@ -129,48 +153,27 @@ export function EventTypeRecurrenceSeriesSchedule({
         </div>
       </label>
 
-      {frequency === "daily" ? (
-        <label className="block max-w-xs">
-          <span className="mb-2 block text-sm font-medium text-slate-700">
-            Time<span className="text-red-500">*</span>
-          </span>
-          <DateTimePicker
-            date={false}
-            time
-            value={recurrence.start_time}
-            onChange={(next_time) => {
-              if (next_time.trim()) {
-                clear_field_error("recurrence_start_time");
-              }
-              on_recurrence_patch({ start_time: next_time });
-            }}
-            invalid={!!field_errors.recurrence_start_time}
-            error_id="event-type-recurrence-start-time-error"
-            focus_key="recurrence_start_time"
-          />
-          {field_error_message(
-            "recurrence_start_time",
-            "event-type-recurrence-start-time-error"
-          )}
-        </label>
-      ) : null}
-
       {frequency === "weekly" ? (
-        <>
-          <div>
-            <span className="mb-2 block text-sm font-medium text-slate-700">
-              Day<span className="text-red-500">*</span>
-            </span>
-            <div
-              tabIndex={-1}
-              role="radiogroup"
-              aria-label="Day of week"
-              data-event-type-field="recurrence_days"
-              className={`flex flex-wrap gap-2 rounded-xl p-1 outline-none ${
-                field_errors.recurrence_days ? "ring-1 ring-red-400" : ""
-              }`}
-            >
-              {EVENT_TYPE_RECURRENCE_WEEKDAY_OPTIONS.map((day) => {
+        <div>
+          <span className="mb-2 block text-sm font-medium text-slate-700">
+            Day<span className="text-red-500">*</span>
+          </span>
+          <div
+            tabIndex={-1}
+            role="radiogroup"
+            aria-label="Day of week"
+            data-event-type-field="recurrence_days"
+            className={`flex flex-wrap gap-2 rounded-xl p-1 outline-none ${
+              field_errors.recurrence_days ? "ring-1 ring-red-400" : ""
+            }`}
+          >
+            {weekday_options.length === 0 ? (
+              <p className="px-2 py-2 text-sm text-slate-500">
+                No days are turned on in Weekly Hours. Enable a day with working
+                hours in Availability settings.
+              </p>
+            ) : (
+              weekday_options.map((day) => {
                 const selected = recurrence.days_of_week[0] === day.value;
                 return (
                   <button
@@ -181,7 +184,7 @@ export function EventTypeRecurrenceSeriesSchedule({
                     onClick={() => {
                       if (selected) return;
                       clear_field_error("recurrence_days");
-                      on_recurrence_patch({ days_of_week: [day.value] });
+                      on_weekly_day_change(day.value);
                     }}
                     className={`min-w-[3rem] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
                       selected
@@ -194,121 +197,66 @@ export function EventTypeRecurrenceSeriesSchedule({
                     {day.label}
                   </button>
                 );
-              })}
-            </div>
-            {field_error_message("recurrence_days", "event-type-recurrence-days-error")}
+              })
+            )}
           </div>
-          <label className="block max-w-xs">
-            <span className="mb-2 block text-sm font-medium text-slate-700">
-              Time<span className="text-red-500">*</span>
-            </span>
-            <DateTimePicker
-              date={false}
-              time
-              value={recurrence.start_time}
-              onChange={(next_time) => {
-                if (next_time.trim()) {
-                  clear_field_error("recurrence_start_time");
-                }
-                on_recurrence_patch({ start_time: next_time });
-              }}
-              invalid={!!field_errors.recurrence_start_time}
-              error_id="event-type-recurrence-start-time-error"
-              focus_key="recurrence_start_time"
-            />
-            {field_error_message(
-              "recurrence_start_time",
-              "event-type-recurrence-start-time-error"
-            )}
-          </label>
-        </>
+          {field_error_message("recurrence_days", "event-type-recurrence-days-error")}
+        </div>
       ) : null}
 
-      {frequency === "monthly" ? (
-        <label className="block max-w-xs">
-          <span className="mb-2 block text-sm font-medium text-slate-700">
-            Date & time<span className="text-red-500">*</span>
-          </span>
-          <DateTimePicker
-            value={datetime_local_from_date_and_time(
-              recurrence.start_date,
-              recurrence.start_time
-            )}
-            min={now_datetime_local()}
-            onChange={(next_datetime) => {
-              const parsed = parse_datetime_local_input(next_datetime);
-              if (!parsed) {
-                on_recurrence_patch({ start_date: "", start_time: "" });
-                return;
-              }
-              if (parsed.trim()) {
-                clear_field_error("recurrence_start_date");
-                clear_field_error("recurrence_start_time");
-              }
-              on_recurrence_patch({
-                start_date: parsed.slice(0, 10),
-                start_time: parsed.slice(11, 16),
-              });
-            }}
-            invalid={
-              !!field_errors.recurrence_start_date ||
-              !!field_errors.recurrence_start_time
-            }
-            error_id="event-type-recurrence-start-error"
-            focus_key="recurrence_start_date"
-          />
-          {field_error_message(
-            "recurrence_start_date",
-            "event-type-recurrence-start-error"
-          )}
-          {field_error_message(
-            "recurrence_start_time",
-            "event-type-recurrence-start-time-error"
-          )}
-        </label>
-      ) : null}
-
-      {frequency !== "monthly" ? (
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">
           <span className="mb-2 block text-sm font-medium text-slate-700">
-            Start date<span className="text-red-500">*</span>
+            Booking start date<span className="text-red-500">*</span>
           </span>
           <DateTimePicker
             date
             time={false}
-            value={recurrence.start_date}
-            readOnly={custom_availability}
-            onChange={(next_start) => {
-              if (custom_availability) return;
-              if (next_start.trim()) {
-                clear_field_error("recurrence_start_date");
-              }
-              on_recurrence_patch({ start_date: next_start });
-            }}
-            invalid={!!field_errors.recurrence_start_date}
-            error_id="event-type-recurrence-start-error"
-            described_by={
-              custom_availability ? "event-type-recurrence-start-hint" : undefined
+            value={booking_start_date}
+            min={now_datetime_local().slice(0, 10)}
+            max={
+              limit_booking_start_to_event
+                ? event_start_date || undefined
+                : undefined
             }
-            focus_key="recurrence_start_date"
+            is_day_disabled={(iso) => {
+              if (
+                limit_booking_start_to_event &&
+                event_start_date &&
+                iso > event_start_date
+              ) {
+                return true;
+              }
+              if (frequency !== "weekly") return false;
+              const selected = recurrence.days_of_week[0];
+              if (!selected) return false;
+              return iso_weekday_index(iso) !== BOOKING_WEEKDAY_INDEX[selected];
+            }}
+            onChange={(next_start) => {
+              if (next_start.trim()) {
+                clear_field_error("custom_availability_start");
+              }
+              on_booking_start_change({ date: next_start });
+            }}
+            invalid={!!field_errors.custom_availability_start}
+            error_id="event-type-custom-availability-start-error"
+            focus_key="custom_availability_start"
           />
-          {custom_availability ? (
-            <p
-              id="event-type-recurrence-start-hint"
-              className="mt-1.5 text-xs text-slate-500"
-            >
-              Uses the Custom Availability start date:{" "}
-              <span className="font-medium text-slate-700">
-                {format_iso_date_label(custom_availability_start_date ?? "")}
-              </span>
-            </p>
-          ) : null}
+          <p className="mt-1.5 text-xs text-slate-500">
+            {frequency === "weekly" && recurrence.days_of_week[0]
+              ? limit_booking_start_to_event
+                ? "Only the selected weekday, on or before the event start date."
+                : "Only the selected weekday, from today onward."
+              : limit_booking_start_to_event
+                ? "On or before the event start date."
+                : "Any date from today onward."}
+          </p>
           {field_error_message(
-            "recurrence_start_date",
-            "event-type-recurrence-start-error"
+            "custom_availability_start",
+            "event-type-custom-availability-start-error"
           )}
         </label>
-      ) : null}
+      </div>
 
       <div>
         <span className="mb-2 block text-sm font-medium text-slate-700">End</span>
@@ -340,11 +288,10 @@ export function EventTypeRecurrenceSeriesSchedule({
                 date
                 time={false}
                 value={recurrence.end_date}
-                min={recurrence.start_date || undefined}
-                max={
-                  custom_availability
-                    ? custom_availability_end_date ?? undefined
-                    : undefined
+                min={
+                  limit_booking_start_to_event && event_start_date
+                    ? event_start_date
+                    : now_datetime_local().slice(0, 10)
                 }
                 disabled={recurrence.end_type !== "on_date"}
                 onChange={(next_end) => {
@@ -358,11 +305,6 @@ export function EventTypeRecurrenceSeriesSchedule({
                 }}
                 invalid={!!field_errors.recurrence_end_date}
                 error_id="event-type-recurrence-end-date-error"
-                described_by={
-                  custom_availability
-                    ? "event-type-recurrence-end-date-hint"
-                    : undefined
-                }
                 focus_key="recurrence_end_date"
               />
             </div>
@@ -373,17 +315,6 @@ export function EventTypeRecurrenceSeriesSchedule({
                 role="alert"
               >
                 {field_errors.recurrence_end_date}
-              </p>
-            ) : null}
-            {custom_availability ? (
-              <p
-                id="event-type-recurrence-end-date-hint"
-                className="basis-full text-xs text-slate-500"
-              >
-                Must be on or before the Custom Availability end date:{" "}
-                <span className="font-medium text-slate-700">
-                  {format_iso_date_label(custom_availability_end_date ?? "")}
-                </span>
               </p>
             ) : null}
           </div>
@@ -408,39 +339,24 @@ export function EventTypeRecurrenceSeriesSchedule({
                 const raw = e.target.value;
                 if (raw !== "" && !/^\d+$/.test(raw)) return;
                 const sessions = parseInt(raw, 10);
-                if (
-                  raw !== "" &&
-                  Number.isFinite(sessions) &&
-                  sessions >= 1 &&
-                  !(
-                    custom_availability &&
-                    max_fitting_sessions != null &&
-                    sessions > max_fitting_sessions
-                  )
-                ) {
+                if (raw !== "" && Number.isFinite(sessions) && sessions >= 1) {
                   clear_field_error("recurrence_end_after_sessions");
                 }
                 on_recurrence_patch({ end_type: "after", end_after_sessions: raw });
               }}
               onKeyDown={digit_key_filter}
               aria-invalid={
-                !!field_errors.recurrence_end_after_sessions ||
-                sessions_overflow ||
-                sessions_unavailable
+                !!field_errors.recurrence_end_after_sessions || sessions_unavailable
               }
               aria-describedby={
-                field_errors.recurrence_end_after_sessions ||
-                sessions_overflow ||
-                sessions_unavailable
+                field_errors.recurrence_end_after_sessions || sessions_unavailable
                   ? sessions_error_id
                   : ends_on_label && recurrence.end_type === "after"
                     ? "event-type-recurrence-ends-on"
                     : undefined
               }
               className={`w-16 rounded-xl border bg-slate-50 px-3 py-2.5 text-center text-sm text-slate-900 outline-none transition focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${
-                field_errors.recurrence_end_after_sessions ||
-                sessions_overflow ||
-                sessions_unavailable
+                field_errors.recurrence_end_after_sessions || sessions_unavailable
                   ? "border-red-400 focus:border-red-400"
                   : "border-slate-200 focus:border-violet-400"
               }`}
@@ -456,33 +372,7 @@ export function EventTypeRecurrenceSeriesSchedule({
                 <span className="font-semibold text-slate-800">{ends_on_label}</span>
               </span>
             ) : null}
-            {sessions_overflow && max_fitting_sessions != null ? (
-              <p
-                id={sessions_error_id}
-                className="basis-full text-sm text-red-600"
-                role="alert"
-              >
-                {max_fitting_sessions < 1 ? (
-                  <>
-                    The selected Custom Availability period cannot accommodate any
-                    sessions for this recurrence. Please extend the Custom
-                    Availability end date or choose a time the provider is
-                    available.
-                  </>
-                ) : (
-                  <>
-                    The selected Custom Availability period can accommodate a maximum
-                    of{" "}
-                    <strong>
-                      {max_fitting_sessions}{" "}
-                      {max_fitting_sessions === 1 ? "session" : "sessions"}
-                    </strong>
-                    . Please reduce the number of sessions or extend the Custom
-                    Availability end date.
-                  </>
-                )}
-              </p>
-            ) : sessions_unavailable ? (
+            {sessions_unavailable ? (
               <p
                 id={sessions_error_id}
                 className="basis-full text-sm text-red-600"
@@ -503,6 +393,8 @@ export function EventTypeRecurrenceSeriesSchedule({
           </div>
         </div>
       </div>
+
+      {footer}
     </div>
   );
 }

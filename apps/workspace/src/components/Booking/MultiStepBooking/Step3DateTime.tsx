@@ -5,6 +5,7 @@ import {
   describe_event_type_booking_slot_availability,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
+  is_event_type_booking_open,
   list_scheduled_session_dates,
   uses_scheduled_event_type_slots,
 } from '@/src/features/booking-flow';
@@ -30,6 +31,7 @@ import {
 } from '@/src/constants/booking';
 import { getCalendarDays, isToday, normalizeDate } from '@/src/utils/bookingTime';
 import { isDateAvailable } from '@/src/utils/bookingAvailability';
+import { is_date_beyond_advance_booking_window } from '@/src/features/availability/booking_rules';
 import { BookSeriesOption } from './BookSeriesOption';
 import { TimezoneSelector } from './TimezoneSelector';
 import {
@@ -168,6 +170,7 @@ export function Step3DateTime({
       provider_timezone: providerTimezone || customerTimezone,
       viewer_timezone: customerTimezone || providerTimezone,
       duration_minutes: duration,
+      booking_window_days: maxWindowDays,
     });
   }, [
     selectedType,
@@ -176,6 +179,7 @@ export function Step3DateTime({
     customerTimezone,
     selectedServiceIds,
     serviceCatalog,
+    maxWindowDays,
   ]);
 
   useEffect(() => {
@@ -299,6 +303,13 @@ export function Step3DateTime({
   }, []);
 
   const hasNewSelection = Boolean(selectedDate && selectedTime);
+  const bookingNotOpen = useMemo(() => {
+    if (!selectedType) return false;
+    return !is_event_type_booking_open(
+      selectedType,
+      providerTimezone || customerTimezone
+    );
+  }, [selectedType, providerTimezone, customerTimezone]);
 
   const viewerTimezoneAbbrev = useMemo(() => {
     if (!customerTimezone?.trim()) return null;
@@ -327,6 +338,7 @@ export function Step3DateTime({
       event_type: selectedType,
       provider_timezone: providerTimezone || customerTimezone,
       duration_minutes: duration,
+      booking_window_days: maxWindowDays,
     });
   }, [
     selectedType,
@@ -334,6 +346,7 @@ export function Step3DateTime({
     serviceCatalog,
     providerTimezone,
     customerTimezone,
+    maxWindowDays,
   ]);
 
   const availableDays = useMemo(() => {
@@ -342,6 +355,13 @@ export function Step3DateTime({
     const result = candidateDays.filter((d) => {
       const past = d < new Date() && !isToday(d);
       if (past) return false;
+      if (
+        typeof maxWindowDays === 'number' &&
+        maxWindowDays >= 1 &&
+        is_date_beyond_advance_booking_window(d, maxWindowDays)
+      ) {
+        return false;
+      }
       if (!availabilitySettings?.timesheet || !selectedType) return true;
       return isDateAvailable(
         d,
@@ -354,7 +374,8 @@ export function Step3DateTime({
         providerTimezone,
         customerTimezone,
         dateExceptions,
-        serviceProviderId
+        serviceProviderId,
+        maxWindowDays
       );
     });
     const ms = performance.now() - t0;
@@ -380,6 +401,7 @@ export function Step3DateTime({
     customerTimezone,
     dateExceptions,
     serviceProviderId,
+    maxWindowDays,
   ]);
 
   useEffect(() => {
@@ -390,12 +412,12 @@ export function Step3DateTime({
     }
     // Wait for availability/bookings so `availableDays` reflects real openings
     // before picking the default date.
-    if (loadingAvailability || loadingBookings) return;
+    if (loadingAvailability || loadingBookings || bookingNotOpen) return;
     autoSelectedDefaultDateRef.current = true;
     const firstAvailable = availableDays[0];
     if (!firstAvailable) return;
     onSelectDate(normalizeDate(firstAvailable));
-  }, [selectedDate, onSelectDate, loadingAvailability, loadingBookings, availableDays]);
+  }, [selectedDate, onSelectDate, loadingAvailability, loadingBookings, availableDays, bookingNotOpen]);
 
   useEffect(() => {
     auto_advanced_step3_ref.current = false;
@@ -512,6 +534,7 @@ export function Step3DateTime({
             </div>
             <div className="text-xs sm:text-sm font-bold text-gray-700 uppercase tracking-wide">{BOOKING_BUTTON_LABELS.pickDay}</div>
           </div>
+          {!bookingNotOpen ? (
           <div className="relative shrink-0">
             <button
               type="button"
@@ -556,8 +579,14 @@ export function Step3DateTime({
                 }
                 const isSelected = selectedDate?.toDateString() === date.toDateString();
                 const isTodayDate = isToday(date);
+                const beyondWindow =
+                  typeof maxWindowDays === 'number' &&
+                  maxWindowDays >= 1 &&
+                  is_date_beyond_advance_booking_window(date, maxWindowDays);
                 const isAvailable =
-                  !availabilitySettings?.timesheet || !selectedType
+                  beyondWindow
+                    ? false
+                    : !availabilitySettings?.timesheet || !selectedType
                     ? true
                     : isDateAvailable(
                         date,
@@ -570,7 +599,8 @@ export function Step3DateTime({
                         providerTimezone,
                         customerTimezone,
                         dateExceptions,
-                        serviceProviderId
+                        serviceProviderId,
+                        maxWindowDays
                       );
                 const isPast = date < new Date() && !isTodayDate;
                 const isDisabled = !isAvailable || isPast;
@@ -626,8 +656,10 @@ export function Step3DateTime({
               </div>
             )}
           </div>
+          ) : null}
         </div>
 
+        {!bookingNotOpen ? (
         <div className="relative z-0 w-full min-w-0 overflow-hidden">
           <div
             ref={scrollContainerRef}
@@ -673,6 +705,7 @@ export function Step3DateTime({
               })}
           </div>
         </div>
+        ) : null}
       </div>
 
       <div ref={timeslotSectionRef} className="scroll-mt-4">
@@ -700,10 +733,7 @@ export function Step3DateTime({
             ) : null}
           </div>
         </div>
-        {!loadingAvailability &&
-        !loadingBookings &&
-        slotAvailabilityMessage &&
-        (!selectedDate || availableDays.length === 0) ? (
+        {!loadingAvailability && !loadingBookings && slotAvailabilityMessage ? (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             {slotAvailabilityMessage}
           </div>
@@ -717,7 +747,7 @@ export function Step3DateTime({
               <span>{BOOKING_LOADING_MESSAGES.availability}</span>
             </div>
           </div>
-        ) : visibleTimeslots.length === 0 ? (
+        ) : bookingNotOpen ? null : visibleTimeslots.length === 0 ? (
           <div className="text-center py-12 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
             <p className="text-gray-500 font-medium">
               {!selectedType
@@ -795,7 +825,7 @@ export function Step3DateTime({
         )}
       </div>
 
-      {showBookSeriesOption && onBookSeriesChange ? (
+      {showBookSeriesOption && onBookSeriesChange && !bookingNotOpen ? (
         <BookSeriesOption checked={bookSeries} onChange={onBookSeriesChange} />
       ) : null}
 
@@ -811,6 +841,7 @@ export function Step3DateTime({
             {BOOKING_BUTTON_LABELS.back}
           </button>
         )}
+        {!bookingNotOpen ? (
         <button
           disabled={!selectedDate || !selectedTime || continueDisabled}
           onClick={onContinue}
@@ -822,6 +853,7 @@ export function Step3DateTime({
         >
           {continueLabel || BOOKING_BUTTON_LABELS.continue}
         </button>
+        ) : null}
       </div>
     </div>
   );

@@ -159,6 +159,10 @@ const BookingForm = ({
   const warningRef = useRef<HTMLDivElement | null>(null);
 
   const isCancelledBooking = booking?.status === "cancelled";
+  const assignment_fields_locked = Boolean(booking);
+  const locked_select_class = assignment_fields_locked
+    ? " cursor-not-allowed bg-slate-100 text-slate-600"
+    : "";
   const statusOptions = isCancelledBooking
     ? CANCELLED_STATUS_OPTIONS
     : BOOKING_STATUSES;
@@ -537,16 +541,23 @@ const BookingForm = ({
         const method = booking ? "PATCH" : "POST";
 
         const submitData = {
-          ...formData,
+          invitee_name: formData.invitee_name,
+          invitee_email: formData.invitee_email,
+          invitee_phone: formData.invitee_phone,
+          status: formData.status,
           start_at: formData.start_at
             ? new Date(formData.start_at).toISOString()
             : null,
           end_at: formData.end_at
             ? new Date(formData.end_at).toISOString()
             : null,
-          event_type_id: formData.event_type_id || null,
-          department_id: formData.department_id || null,
-          service_provider_id: formData.service_provider_id || null,
+          ...(assignment_fields_locked
+            ? {}
+            : {
+                event_type_id: formData.event_type_id || null,
+                department_id: formData.department_id || null,
+                service_provider_id: formData.service_provider_id || null,
+              }),
         };
 
         const intakeFormData: Record<string, unknown> = {};
@@ -1072,8 +1083,8 @@ const BookingForm = ({
           id="event_type_id"
           value={formData.event_type_id}
           onChange={(e) => handleEventTypeChange(e.target.value)}
-          className="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none"
-          disabled={loadingEventTypes}
+          className={`w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none${locked_select_class}`}
+          disabled={assignment_fields_locked || loadingEventTypes}
         >
           <option value="">Select an event type (Optional)</option>
           {eventTypes.map((eventType) => (
@@ -1095,8 +1106,8 @@ const BookingForm = ({
           id="department_id"
           value={formData.department_id}
           onChange={(e) => updateFormField("department_id", e.target.value)}
-          className={departmentInvalid ? SELECT_INVALID_CLASS : SELECT_CLASS}
-          disabled={loadingDepartments}
+          className={`${departmentInvalid ? SELECT_INVALID_CLASS : SELECT_CLASS}${locked_select_class}`}
+          disabled={assignment_fields_locked || loadingDepartments}
           aria-invalid={departmentInvalid}
           aria-describedby={departmentInvalid ? "department_id_warning" : undefined}
         >
@@ -1132,8 +1143,8 @@ const BookingForm = ({
           onChange={(e) =>
             updateFormField("service_provider_id", e.target.value)
           }
-          className={providerInvalid ? SELECT_INVALID_CLASS : SELECT_CLASS}
-          disabled={loadingServiceProviders}
+          className={`${providerInvalid ? SELECT_INVALID_CLASS : SELECT_CLASS}${locked_select_class}`}
+          disabled={assignment_fields_locked || loadingServiceProviders}
           aria-invalid={providerInvalid}
           aria-describedby={
             providerInvalid ? "service_provider_id_warning" : undefined

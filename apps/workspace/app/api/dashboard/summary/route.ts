@@ -109,12 +109,17 @@ export async function GET(req: NextRequest) {
       .neq('status', 'deleted');
 
     const nowIso = new Date().toISOString();
-    const upcomingPromise = supabase
+    const userRole = user.user_metadata?.role as string | undefined;
+    let upcomingQuery = supabase
       .from('bookings')
       .select('*', { count: 'exact', head: true })
       .eq('workspace_id', workspaceId)
       .gt('start_at', nowIso)
-      .or('status.in.(pending,confirmed),status.is.null');
+      .or('status.in.(pending,confirmed,reschedule),status.is.null');
+    if (userRole === 'service_provider') {
+      upcomingQuery = upcomingQuery.eq('service_provider_id', user.id);
+    }
+    const upcomingPromise = upcomingQuery;
 
     // --- Trend comparison windows ---
     // This week = the 7-day window described by week_days; previous week = the 7 days before it.
@@ -164,7 +169,6 @@ export async function GET(req: NextRequest) {
       .select('id, name, departments(name)')
       .order('created_at', { ascending: false });
 
-    const userRole = user.user_metadata?.role as string | undefined;
     const canSeeTeam = userRole === 'workspace_admin' || userRole === 'manager';
 
     const teamCountPromise = (async (): Promise<

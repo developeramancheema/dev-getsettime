@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import LoginForm from "./LoginForm";
+
+export const metadata: Metadata = {
+  title: { absolute: "Login with Getsettime" },
+  description: "Login with Getsettime.",
+  alternates: {
+    canonical: "https://app.getsettime.com/login",
+  }
+};
 
 function LoginFallback() {
   return (

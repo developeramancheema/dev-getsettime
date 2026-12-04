@@ -43,6 +43,8 @@ export async function insert_validated_booking(params: {
   book_series?: boolean;
   timezone: string;
   duration_minutes: number;
+  /** Availability Advance Booking window. Used instead of the event-type 30-day default. */
+  booking_window_days?: number | null;
   row: Record<string, unknown>;
 }): Promise<
   | { ok: true; data: Record<string, unknown>; series_id?: string }
@@ -50,6 +52,10 @@ export async function insert_validated_booking(params: {
 > {
   const capacity = event_type_slot_capacity(params.event_type);
   const create_series = params.book_series === true;
+  const window_days =
+    typeof params.booking_window_days === 'number' && params.booking_window_days >= 1
+      ? Math.trunc(params.booking_window_days)
+      : event_type_max_window_days(params.event_type);
 
   if (uses_offered_schedule_slots(params.event_type) && params.event_type) {
     const offered = find_scheduled_occurrence({
@@ -57,7 +63,7 @@ export async function insert_validated_booking(params: {
       timezone: params.timezone,
       duration_minutes: params.duration_minutes,
       start_at: String(params.row.start_at),
-      window_days: event_type_max_window_days(params.event_type),
+      window_days,
     });
     if (!offered) {
       return { ok: false, message: OFFERED_SCHEDULE_MISMATCH_MESSAGE };
@@ -84,7 +90,7 @@ export async function insert_validated_booking(params: {
       recurrence: parse_event_type_recurrence(params.event_type.recurrence),
       series_start_at: String(params.row.start_at),
       duration_minutes: params.duration_minutes,
-      max_booking_window_days: event_type_max_window_days(params.event_type),
+      max_booking_window_days: window_days,
       capacity,
       status: String(params.row.status ?? 'pending'),
       location: (params.row.location as Record<string, unknown> | null) ?? null,

@@ -1,5 +1,4 @@
 import {
-  parse_datetime_local_input,
   parse_iso_date_input,
   parse_time_input,
 } from '@/src/features/event-types/event_type_availability';
@@ -105,18 +104,6 @@ function iso_date_plus_days(days: number, from = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-function datetime_local_to_utc_iso(
-  value: string | null | undefined,
-  timezone: string
-): string | null {
-  const parsed = parse_datetime_local_input(value);
-  if (!parsed) return null;
-  const [date_part, time_part] = parsed.split('T');
-  const [hour, minute] = time_part.split(':').map((part) => parseInt(part, 10));
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null;
-  return localDateTimeToUtcIso(date_part, hour, minute, timezone);
-}
-
 function end_of_iso_date_utc(date: string, timezone: string): string {
   return localDateTimeToUtcIso(date, 23, 59, timezone);
 }
@@ -131,6 +118,11 @@ export function rolling_occurrence_window_days(max_booking_window_days?: number 
 export function recurrence_session_limit(
   recurrence: event_type_recurrence
 ): number | null {
+  // On date and Never run through the end date or the booking window.
+  // session_preset is only a fallback when the series has no end rule.
+  if (recurrence.end_type === 'on_date' || recurrence.end_type === 'never') {
+    return null;
+  }
   if (recurrence.end_type === 'after') {
     if (recurrence.end_after_sessions != null && recurrence.end_after_sessions >= 1) {
       return Math.trunc(recurrence.end_after_sessions);
@@ -138,7 +130,6 @@ export function recurrence_session_limit(
   }
   // Repeating group/class schedules run until end date or custom window — not session_preset.
   if (recurrence.enabled) return null;
-  if (recurrence.end_type === 'never') return null;
 
   if (recurrence.custom_session_count != null && recurrence.custom_session_count >= 1) {
     return Math.trunc(recurrence.custom_session_count);
@@ -152,7 +143,6 @@ export function recurrence_session_limit(
 /** True when the schedule stops on its own (session count, end date, or window). */
 export function is_bounded_recurrence(recurrence: event_type_recurrence): boolean {
   if (recurrence_session_limit(recurrence) != null) return true;
-  if (recurrence.custom_availability_end != null) return true;
   return recurrence.end_type === 'on_date' && recurrence.end_date != null;
 }
 
@@ -193,14 +183,6 @@ export function expand_recurrence_occurrences(params: {
     series_start_date ||
     iso_date_plus_days(0);
 
-  const window_start_at = datetime_local_to_utc_iso(
-    recurrence.custom_availability_start,
-    params.timezone
-  );
-  const custom_end_at = datetime_local_to_utc_iso(
-    recurrence.custom_availability_end,
-    params.timezone
-  );
   const on_date_end_at =
     recurrence.end_type === 'on_date' && recurrence.end_date
       ? end_of_iso_date_utc(recurrence.end_date, params.timezone)
@@ -241,15 +223,8 @@ export function expand_recurrence_occurrences(params: {
     if (!Number.isFinite(start_ms)) break;
 
     if (start_at > window_end_at) break;
-    if (custom_end_at && start_at > custom_end_at) break;
     if (on_date_end_at && start_at > on_date_end_at) break;
     if (series_end_at && start_at > series_end_at) break;
-
-    const before_custom_start = window_start_at != null && start_at < window_start_at;
-    if (before_custom_start) {
-      current = next_candidate_date(current, frequency, days_of_week);
-      continue;
-    }
 
     const end_at = new Date(start_ms + duration * 60_000).toISOString();
     occurrences.push({ date: current, time: start_time, start_at, end_at });

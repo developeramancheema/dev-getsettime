@@ -26,6 +26,7 @@ import {
   memberActsInDepartment,
 } from '@/src/utils/bookingFormUtils';
 import { resolveAvailabilityForServiceProvider } from '@/src/utils/availabilityResolution';
+import { advance_booking_limits } from '@/src/features/availability/booking_rules';
 import {
   calendar_busy_without_booking_overlap,
   flatten_embed_booking_row,
@@ -116,6 +117,13 @@ export function useEmbedBookingFormData({
     meeting_options_settings | undefined
   >(undefined);
   const [bookingStepOrder, setBookingStepOrder] = useState<string[] | null>(null);
+  const [workspaceSettings, setWorkspaceSettings] = useState<Record<string, unknown> | null>(
+    null
+  );
+  const bookingWindowDays = useMemo(
+    () => advance_booking_limits(workspaceSettings).booking_window_days,
+    [workspaceSettings]
+  );
   const [generalSettings, setGeneralSettings] = useState<{
     primaryColor?: string;
     accentColor?: string;
@@ -248,6 +256,11 @@ export function useEmbedBookingFormData({
         setSettingsIntakeForm(data.settings?.intake_form);
         setGeneralSettings(data.settings?.general || null);
         setMeetingOptionsSettings(data.settings?.meeting_options);
+        setWorkspaceSettings(
+          data.settings && typeof data.settings === 'object'
+            ? (data.settings as Record<string, unknown>)
+            : null
+        );
         setBookingStepOrder(
           Array.isArray(data.booking_step_order) ? data.booking_step_order : null
         );
@@ -438,6 +451,7 @@ export function useEmbedBookingFormData({
       event_type: selectedType,
       provider_timezone: providerTimezone,
       duration_minutes: duration,
+      booking_window_days: bookingWindowDays,
     });
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -516,6 +530,7 @@ export function useEmbedBookingFormData({
     workspace.id,
     needsExplicitProvider,
     generalSettings?.timezone,
+    bookingWindowDays,
   ]);
 
   useEffect(() => {
@@ -535,6 +550,7 @@ export function useEmbedBookingFormData({
       event_type: selectedType,
       provider_timezone: providerTimezone,
       duration_minutes: duration,
+      booking_window_days: bookingWindowDays,
     });
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -569,6 +585,7 @@ export function useEmbedBookingFormData({
     workspace.id,
     needsExplicitProvider,
     generalSettings?.timezone,
+    bookingWindowDays,
   ]);
 
   const effectiveIntakeForm = settingsIntakeForm ?? intakeForm;
@@ -670,6 +687,7 @@ export function useEmbedBookingFormData({
     workspaceOwnerAdminNotice: scopedAdminNotice,
     meetingOptions: meetingOptionsSettings,
     bookingStepOrder,
+    workspaceSettings,
     workspaceHostProfileHighlights,
     providerHostProfileHighlights,
   };

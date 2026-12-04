@@ -1,7 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import RegisterForm from "./RegisterForm";
 import { OnboardingBootstrapLoading } from "./OnboardingBootstrapLoading";
+
+export const metadata: Metadata = {
+  title: { absolute: "Signup with Getsettime" },
+  description: "Signup with Getsettime.",
+  alternates: {
+    canonical: "https://app.getsettime.com/login",
+  }
+};
 
 function RegisterFallback({
   onboarding,

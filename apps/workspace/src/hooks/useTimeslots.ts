@@ -16,12 +16,13 @@ import { step3PerfSync } from '@/src/utils/bookingStep3Perf';
 import {
   build_offered_schedule_timeslots,
   event_type_max_window_days,
-  event_type_min_notice_minutes,
   event_type_recurrence_of,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
+  scheduled_booking_window_days,
   uses_offered_schedule_slots,
 } from '@/src/features/booking-flow';
+import { advance_booking_window_end } from '@/src/features/availability/booking_rules';
 
 export function useTimeslots(
   selectedType: EventType | null,
@@ -34,7 +35,8 @@ export function useTimeslots(
   providerTimezone?: string | null,
   viewerTimezone?: string | null,
   dateExceptions: date_exception[] = [],
-  providerId?: string | null
+  providerId?: string | null,
+  bookingWindowDays?: number | null
 ): Timeslot[] {
   return useMemo(() => {
     if (!selectedType || !selectedDate) return [];
@@ -50,12 +52,18 @@ export function useTimeslots(
         serviceCatalog
       )
     );
-    const notice = Math.max(
-      minLeadTimeMinutes,
-      event_type_min_notice_minutes(selectedType)
-    );
+    const notice = Math.max(0, minLeadTimeMinutes);
     const capacity = event_type_slot_capacity(selectedType);
-    const slots = uses_offered_schedule_slots(selectedType)
+    const occurrence_window = uses_offered_schedule_slots(selectedType)
+      ? scheduled_booking_window_days(selectedType, providerTz, bookingWindowDays)
+      : typeof bookingWindowDays === 'number' && bookingWindowDays >= 1
+        ? bookingWindowDays
+        : event_type_max_window_days(selectedType);
+    const window_end =
+      typeof bookingWindowDays === 'number' && bookingWindowDays >= 1
+        ? advance_booking_window_end(bookingWindowDays).getTime()
+        : null;
+    const built = uses_offered_schedule_slots(selectedType)
       ? build_offered_schedule_timeslots({
           recurrence: event_type_recurrence_of(selectedType),
           timezone: providerTz,
@@ -65,7 +73,7 @@ export function useTimeslots(
           existing_bookings: existingBookings,
           capacity,
           event_type: selectedType,
-          window_days: event_type_max_window_days(selectedType),
+          window_days: occurrence_window,
           min_lead_time_minutes: notice,
         })
       : buildTimeslotsForDay(
@@ -81,6 +89,13 @@ export function useTimeslots(
           providerId,
           capacity
         );
+    const slots =
+      window_end == null
+        ? built
+        : built.map((slot) => {
+            if (new Date(slot.startUtc).getTime() <= window_end) return slot;
+            return { ...slot, disabled: true, reason: slot.reason ?? 'window' };
+          });
     const enabled = slots.filter((s) => !s.disabled).length;
     step3PerfSync('useTimeslots build', t0, {
       date: selectedDate.toDateString(),
@@ -101,5 +116,6 @@ export function useTimeslots(
     viewerTimezone,
     dateExceptions,
     providerId,
+    bookingWindowDays,
   ]);
 }

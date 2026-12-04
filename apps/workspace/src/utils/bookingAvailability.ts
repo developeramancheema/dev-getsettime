@@ -7,7 +7,6 @@ import {
 import { hasBookableSlotForDay, normalizeDate } from './bookingTime';
 import {
   build_offered_schedule_timeslots,
-  event_type_min_notice_minutes,
   event_type_recurrence_of,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
@@ -17,6 +16,7 @@ import {
   uses_scheduled_event_type_slots,
 } from '@/src/features/booking-flow';
 import { getBrowserTimezone } from '@app/location';
+import { is_date_beyond_advance_booking_window } from '@/src/features/availability/booking_rules';
 
 function scheduled_day_has_visible_sessions(slots: Timeslot[], capacity: number): boolean {
   if (slots.length === 0) return false;
@@ -43,7 +43,8 @@ function buildAvailabilityInputsKey(
   viewerTimezone?: string | null,
   selectedServiceIds: string[] = [],
   dateExceptions: date_exception[] = [],
-  providerId?: string | null
+  providerId?: string | null,
+  bookingWindowDays?: number | null
 ): string {
   const bookingSig = existingBookings
     .map(
@@ -64,6 +65,7 @@ function buildAvailabilityInputsKey(
     providerTimezone ?? '',
     viewerTimezone ?? '',
     providerId ?? '',
+    bookingWindowDays ?? '',
     selectedServiceIds.join(','),
     bookingSig,
     exceptionSig,
@@ -99,7 +101,8 @@ export function isDateAvailable(
   providerTimezone?: string | null,
   viewerTimezone?: string | null,
   dateExceptions: date_exception[] = [],
-  providerId?: string | null
+  providerId?: string | null,
+  bookingWindowDays?: number | null
 ): boolean {
   if (!selectedType) return false;
   if (!uses_scheduled_event_type_slots(selectedType) && !availabilitySettings?.timesheet) {
@@ -110,6 +113,13 @@ export function isDateAvailable(
   today.setHours(0, 0, 0, 0);
   const normalized = normalizeDate(date);
   if (normalized < today) return false;
+  if (
+    typeof bookingWindowDays === 'number' &&
+    bookingWindowDays >= 1 &&
+    is_date_beyond_advance_booking_window(normalized, bookingWindowDays)
+  ) {
+    return false;
+  }
 
   const fallback = getBrowserTimezone();
   const providerTz = providerTimezone?.trim() || viewerTimezone?.trim() || fallback;
@@ -128,10 +138,7 @@ export function isDateAvailable(
       serviceCatalog
     )
   );
-  const notice = Math.max(
-    minLeadTimeMinutes,
-    event_type_min_notice_minutes(selectedType)
-  );
+  const notice = Math.max(0, minLeadTimeMinutes);
   const capacity = event_type_slot_capacity(selectedType);
 
   const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -145,7 +152,8 @@ export function isDateAvailable(
     viewerTimezone,
     selectedServiceIds,
     dateExceptions,
-    providerId
+    providerId,
+    bookingWindowDays
   );
 
   return getCachedDateAvailability(dateStr, inputsKey, () => {
@@ -160,7 +168,11 @@ export function isDateAvailable(
         existing_bookings: existingBookings,
         capacity,
         event_type: selectedType,
-        window_days: scheduled_booking_window_days(selectedType, providerTz),
+        window_days: scheduled_booking_window_days(
+          selectedType,
+          providerTz,
+          bookingWindowDays
+        ),
         min_lead_time_minutes: notice,
       });
       return scheduled_day_has_visible_sessions(slots, capacity);

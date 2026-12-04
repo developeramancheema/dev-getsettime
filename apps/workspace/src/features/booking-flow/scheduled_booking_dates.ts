@@ -22,12 +22,14 @@ export function list_scheduled_session_dates(params: {
   event_type: booking_event_type_flow_fields;
   provider_timezone: string;
   duration_minutes: number;
+  booking_window_days?: number | null;
 }): Date[] {
   if (!uses_scheduled_event_type_slots(params.event_type)) return [];
 
   const window_days = scheduled_booking_window_days(
     params.event_type,
-    params.provider_timezone
+    params.provider_timezone,
+    params.booking_window_days
   );
   const occurrences = expand_recurrence_occurrences({
     recurrence: event_type_recurrence_of(params.event_type),
@@ -43,6 +45,7 @@ export function resolve_scheduled_booking_fetch_range(params: {
   event_type: booking_event_type_flow_fields;
   provider_timezone: string;
   duration_minutes: number;
+  booking_window_days?: number | null;
 }): { rangeStart: Date; rangeEnd: Date } | null {
   const session_dates = list_scheduled_session_dates(params);
   if (session_dates.length === 0) return null;
@@ -59,12 +62,14 @@ export function resolve_booking_data_fetch_range(params: {
   event_type: booking_event_type_flow_fields | null | undefined;
   provider_timezone: string;
   duration_minutes: number;
+  booking_window_days?: number | null;
 }): { rangeStart: Date; rangeEnd: Date } {
   if (params.event_type && uses_scheduled_event_type_slots(params.event_type)) {
     const scheduled = resolve_scheduled_booking_fetch_range({
       event_type: params.event_type,
       provider_timezone: params.provider_timezone,
       duration_minutes: params.duration_minutes,
+      booking_window_days: params.booking_window_days,
     });
     if (scheduled) return scheduled;
   }

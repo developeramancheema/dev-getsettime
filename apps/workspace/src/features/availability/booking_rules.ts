@@ -294,6 +294,57 @@ export function resolve_booking_rules(
   };
 }
 
+/** Advance Booking values from Availability → Booking Rules. */
+export function advance_booking_limits(
+  settings: Record<string, unknown> | null | undefined
+): { min_notice_minutes: number; booking_window_days: number } {
+  const rules = resolve_booking_rules(settings);
+  const window_days = rules.booking_window_days;
+  return {
+    min_notice_minutes: Math.max(0, rules.min_notice_minutes),
+    booking_window_days:
+      window_days >= 1 ? window_days : DEFAULT_BOOKING_RULES.booking_window_days,
+  };
+}
+
+/** Last bookable instant: the end of the day `booking_window_days` from today. */
+export function advance_booking_window_end(window_days: number, now = new Date()): Date {
+  const days = window_days >= 1 ? Math.trunc(window_days) : DEFAULT_BOOKING_RULES.booking_window_days;
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  end.setDate(end.getDate() + days);
+  end.setHours(23, 59, 59, 999);
+  return end;
+}
+
+export function is_date_beyond_advance_booking_window(
+  date: Date,
+  window_days: number,
+  now = new Date()
+): boolean {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const last = advance_booking_window_end(window_days, now);
+  const last_day = new Date(last.getFullYear(), last.getMonth(), last.getDate());
+  return day.getTime() > last_day.getTime();
+}
+
+/** Null when the start satisfies Advance Booking notice and window. */
+export function advance_booking_violation(
+  start_at: string | Date,
+  limits: { min_notice_minutes: number; booking_window_days: number },
+  now = new Date()
+): string | null {
+  const start = start_at instanceof Date ? start_at : new Date(start_at);
+  if (Number.isNaN(start.getTime())) return "Invalid start time.";
+  const earliest = now.getTime() + Math.max(0, limits.min_notice_minutes) * 60_000;
+  if (start.getTime() < earliest) {
+    return "This time is sooner than the minimum booking notice.";
+  }
+  if (start.getTime() > advance_booking_window_end(limits.booking_window_days, now).getTime()) {
+    return "This date is outside the booking window.";
+  }
+  return null;
+}
+
 export function format_duration_minutes(minutes: number): string {
   if (minutes <= 0) return "0 min";
   if (minutes < 60) return `${minutes} min`;

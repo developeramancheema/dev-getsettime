@@ -45,6 +45,7 @@ import {
   resolveProviderTimezone,
 } from '../../utils/timezone';
 import { useLocationContext } from '@app/location';
+import { advance_booking_limits } from '@/src/features/availability/booking_rules';
 import type { Timeslot } from '../../types/bookingForm';
 import { normalizeInviteePhoneForStorage } from '@/src/utils/phone';
 import {
@@ -53,7 +54,6 @@ import {
 } from '@/src/utils/booking_step_navigation';
 import {
   booking_step_number,
-  event_type_max_window_days,
   event_type_session_duration_minutes,
   event_type_slot_capacity,
   department_step_is_ready,
@@ -401,18 +401,24 @@ const MultiStepBookingForm = ({
   const providerTimezone = resolveProviderTimezone(general?.timezone, viewerTimezone);
   const workspaceTimezoneConfigured = isWorkspaceTimezoneConfigured(general?.timezone);
 
+  const advanceBooking = useMemo(
+    () => advance_booking_limits(settings as Record<string, unknown>),
+    [settings]
+  );
+
   const timeslots = useTimeslots(
     selectedType,
     selectedDate,
     availabilitySettings,
     existingBookings,
-    0,
+    advanceBooking.min_notice_minutes,
     selectedServiceIds,
     serviceCatalogForSlots,
     providerTimezone,
     viewerTimezone,
     dateExceptions,
-    effectiveProviderId
+    effectiveProviderId,
+    advanceBooking.booking_window_days
   );
 
   const handleSelectDate = useCallback((date: Date) => {
@@ -1092,7 +1098,8 @@ const MultiStepBookingForm = ({
                     bookSeries={bookSeries}
                     onBookSeriesChange={setBookSeries}
                     showBookSeriesOption={showBookSeriesOption}
-                    maxWindowDays={event_type_max_window_days(selectedType)}
+                    minLeadTimeMinutes={advanceBooking.min_notice_minutes}
+                    maxWindowDays={advanceBooking.booking_window_days}
                     allowAutoAdvance={!disableAutoAdvance}
                   />
                 </Suspense>
