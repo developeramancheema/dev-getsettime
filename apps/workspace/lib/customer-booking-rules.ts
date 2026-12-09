@@ -14,6 +14,41 @@ export function resolve_customer_booking_rules(
   };
 }
 
+export type event_type_customer_actions = {
+  allow_reschedule: boolean;
+  allow_cancellation: boolean;
+};
+
+/** Missing event-type flags stay allowed. An explicit false blocks the public link. */
+export function event_type_customer_actions_from_row(
+  event_type: {
+    allow_reschedule?: boolean | null;
+    allow_cancellation?: boolean | null;
+  } | null | undefined
+): event_type_customer_actions {
+  return {
+    allow_reschedule: event_type?.allow_reschedule !== false,
+    allow_cancellation: event_type?.allow_cancellation !== false,
+  };
+}
+
+export async function load_event_type_customer_actions(
+  supabase: SupabaseClient,
+  eventTypeId: string | number | null | undefined
+): Promise<event_type_customer_actions> {
+  if (eventTypeId == null || String(eventTypeId).trim() === '') {
+    return { allow_reschedule: true, allow_cancellation: true };
+  }
+
+  const { data } = await supabase
+    .from('event_types')
+    .select('allow_reschedule, allow_cancellation')
+    .eq('id', eventTypeId)
+    .maybeSingle();
+
+  return event_type_customer_actions_from_row(data);
+}
+
 export async function load_customer_booking_rules_for_workspace(
   supabase: SupabaseClient,
   workspaceId: string | number

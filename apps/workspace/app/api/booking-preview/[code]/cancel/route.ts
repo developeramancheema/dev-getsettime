@@ -12,7 +12,10 @@ import {
   is_whatsapp_admin_enabled,
   type workspace_notifications_settings,
 } from '@/lib/workspace-notification-flags';
-import { load_customer_booking_rules_for_workspace } from '@/lib/customer-booking-rules';
+import {
+  load_customer_booking_rules_for_workspace,
+  load_event_type_customer_actions,
+} from '@/lib/customer-booking-rules';
 
 const NON_CANCELLABLE_STATUSES = ['cancelled', 'completed'];
 
@@ -53,6 +56,17 @@ export async function POST(
     if (!customer_rules.allow_customer_cancellation) {
       return NextResponse.json(
         { error: 'Customer cancellation is not allowed for this workspace.' },
+        { status: 403 }
+      );
+    }
+
+    const event_type_actions = await load_event_type_customer_actions(
+      supabase,
+      booking.event_type_id
+    );
+    if (!event_type_actions.allow_cancellation) {
+      return NextResponse.json(
+        { error: 'Cancellation is not allowed for this event type.' },
         { status: 403 }
       );
     }
