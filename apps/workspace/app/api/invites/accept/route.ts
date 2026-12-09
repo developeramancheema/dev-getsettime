@@ -5,6 +5,12 @@ import {
   normalizeStringArray,
 } from '@/lib/invite_department_assignment';
 import { replaceUserDepartmentsForWorkspaceUser } from '@/lib/user_workspace_assignments';
+import { findAuthUserByEmail } from '@/lib/auth-user-lookup';
+import {
+  AUTH_EMAIL_ALREADY_EXISTS_MESSAGE,
+  authEmailFormatError,
+  normalizeAuthEmail,
+} from '@/lib/auth_email';
 
 /**
  * Creates an admin Supabase client for user creation
@@ -67,11 +73,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invite has already been used' }, { status: 400 });
     }
 
-    // Check if user already exists
-    const { data: { users } } = await adminClient.auth.admin.listUsers();
-    const existingUser = users.find(u => u.email === invite.email);
+    const inviteEmail =
+      typeof invite.email === 'string' ? normalizeAuthEmail(invite.email) : '';
+    const emailFormatError = authEmailFormatError(inviteEmail);
+    if (emailFormatError) {
+      return NextResponse.json({ error: emailFormatError }, { status: 400 });
+    }
+
+    const existingUser = await findAuthUserByEmail(adminClient, inviteEmail);
     if (existingUser) {
-      return NextResponse.json({ error: 'User with this email already exists' }, { status: 409 });
+      return NextResponse.json(
+        { error: AUTH_EMAIL_ALREADY_EXISTS_MESSAGE },
+        { status: 409 }
+      );
     }
 
     const deptIds = normalizeDepartmentIdArray(invite.departments);
@@ -128,7 +142,7 @@ export async function POST(req: NextRequest) {
 
     // Create user with metadata from invite
     const { data: newUser, error: createError } = await adminClient.auth.admin.createUser({
-      email: invite.email,
+      email: inviteEmail,
       password,
       email_confirm: true,
       user_metadata: userMetadata,

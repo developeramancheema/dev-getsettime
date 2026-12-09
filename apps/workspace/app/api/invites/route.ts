@@ -7,6 +7,12 @@ import {
   normalizeStringArray,
   splitDepartmentSelectionByName,
 } from '@/lib/invite_department_assignment';
+import { findAuthUserByEmail } from '@/lib/auth-user-lookup';
+import {
+  AUTH_EMAIL_ALREADY_EXISTS_MESSAGE,
+  authEmailFormatError,
+  normalizeAuthEmail,
+} from '@/lib/auth_email';
 
 /**
  * Creates an authenticated Supabase client using the anon key (respects RLS)
@@ -95,9 +101,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Email and role are required' }, { status: 400 });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
+    const normalizedEmail = normalizeAuthEmail(String(email));
+    const emailFormatError = authEmailFormatError(normalizedEmail);
+    if (emailFormatError) {
+      return NextResponse.json({ error: emailFormatError }, { status: 400 });
     }
 
     if (!['workspace_admin', 'manager', 'service_provider', 'staff', 'customer'].includes(role)) {
@@ -110,11 +117,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
     }
 
-    // Check if user with this email already exists
-    const { data: { users } } = await adminClient.auth.admin.listUsers();
-    const existingUser = users.find(u => u.email === email && u.user_metadata?.workspace_id === workspaceId);
+    // Accept rejects any existing account, including one outside this workspace.
+    const existingUser = await findAuthUserByEmail(adminClient, normalizedEmail);
     if (existingUser) {
-      return NextResponse.json({ error: 'User with this email already exists in this workspace' }, { status: 409 });
+      const existingWorkspaceId = existingUser.user_metadata?.workspace_id;
+      const sameWorkspace =
+        existingWorkspaceId != null &&
+        String(existingWorkspaceId) === String(workspaceId);
+      return NextResponse.json(
+        {
+          error: sameWorkspace
+            ? 'User with this email already exists in this workspace'
+            : AUTH_EMAIL_ALREADY_EXISTS_MESSAGE,
+        },
+        { status: 409 }
+      );
     }
 
     // Generate a unique invite token
@@ -185,7 +202,7 @@ export async function POST(req: NextRequest) {
     // Store invite in database
     const inviteData = {
       token: inviteToken,
-      email,
+      email: normalizedEmail,
       role,
       name: nameStr,
       departments: normalizedDepartments,
@@ -244,7 +261,7 @@ export async function POST(req: NextRequest) {
       // Send email
       const emailResult = await transporter.sendMail({
         from: process.env.EMAIL_FROM || process.env.SMTP_USER,
-        to: email,
+        to: normalizedEmail,
         subject: `GetSetTime (${workspaceName}) Invitation`,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -276,7 +293,7 @@ export async function POST(req: NextRequest) {
       inviteUrl,
       message: 'Invite sent successfully. An email has been sent to the user with the invitation link.',
       invite: {
-        email,
+        email: normalizedEmail,
         role,
         expiresAt: expiresAt.toISOString(),
       },
