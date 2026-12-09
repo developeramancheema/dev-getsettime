@@ -35,6 +35,10 @@ import {
   load_event_type_for_booking,
   uses_offered_schedule_slots,
 } from '@/lib/complete_booking_create';
+import {
+  BOOKING_EVENT_TYPE_REQUIRED_MESSAGE,
+  required_booking_event_type_id,
+} from '@/lib/booking_event_type_required';
 import { should_block_booking_on_external_calendar } from '@/src/features/booking-flow';
 import {
   advance_booking_limits,
@@ -218,6 +222,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const requiredEventTypeId = required_booking_event_type_id(event_type_id);
+    if (!requiredEventTypeId) {
+      return NextResponse.json(
+        { error: BOOKING_EVENT_TYPE_REQUIRED_MESSAGE },
+        { status: 400 }
+      );
+    }
+
     const inviteePhoneNorm = normalizeInviteePhoneForStorage(invitee_phone);
     if (inviteePhoneNorm.invalid) {
       return NextResponse.json({ error: 'Invalid phone number' }, { status: 400 });
@@ -286,11 +298,11 @@ export async function POST(req: NextRequest) {
     const event_type_slug_from_body =
       typeof event_type_slug_raw === 'string' ? event_type_slug_raw.trim() : '';
 
-    if (event_type_id) {
+    {
       const { data: event_type_access_row } = await supabase
         .from('event_types')
         .select('id, slug, is_public, status')
-        .eq('id', event_type_id)
+        .eq('id', requiredEventTypeId)
         .eq('workspace_id', workspace_id)
         .maybeSingle();
 
@@ -328,7 +340,7 @@ export async function POST(req: NextRequest) {
     const loadedEventType = await load_event_type_for_booking(
       supabase,
       workspace_id,
-      event_type_id
+      requiredEventTypeId
     );
     const skipTimesheet = uses_offered_schedule_slots(loadedEventType);
 
@@ -336,7 +348,7 @@ export async function POST(req: NextRequest) {
     const effectiveDurationMinutes = await resolveEffectiveDurationForBookingRequest(
       supabase,
       workspace_id,
-      event_type_id,
+      requiredEventTypeId,
       intake_form && typeof intake_form === 'object' ? { intake_form } : null
     );
     const durationValidation = validateBookingEndAt(
@@ -539,16 +551,14 @@ export async function POST(req: NextRequest) {
     const publicCode = crypto.randomUUID();
 
     let eventTypeLocationType: string | null = null;
-    if (event_type_id) {
-      const { data: eventTypeRow } = await supabase
-        .from('event_types')
-        .select('location_type')
-        .eq('id', event_type_id)
-        .eq('workspace_id', workspace_id)
-        .maybeSingle();
-      eventTypeLocationType =
-        typeof eventTypeRow?.location_type === 'string' ? eventTypeRow.location_type : null;
-    }
+    const { data: eventTypeRow } = await supabase
+      .from('event_types')
+      .select('location_type')
+      .eq('id', requiredEventTypeId)
+      .eq('workspace_id', workspace_id)
+      .maybeSingle();
+    eventTypeLocationType =
+      typeof eventTypeRow?.location_type === 'string' ? eventTypeRow.location_type : null;
 
     const bookableMeetingKeys = list_bookable_meeting_option_keys(
       eventTypeLocationType,
@@ -588,7 +598,7 @@ export async function POST(req: NextRequest) {
           tzFields.provider_timezone ||
           tzFields.customer_timezone ||
           'UTC',
-        event_type_id,
+        event_type_id: requiredEventTypeId,
         invitee: {
           invitee_email: invitee_email?.trim() || null,
           invitee_phone: invitee_phone_e164,
@@ -615,7 +625,7 @@ export async function POST(req: NextRequest) {
       booking_window_days: advance_limits.booking_window_days,
       row: {
         workspace_id,
-        event_type_id: event_type_id || null,
+        event_type_id: requiredEventTypeId,
         service_provider_id: service_provider_id || null,
         service_provider_name: serviceProviderNameSnapshot,
         department_id: department_id || null,
@@ -655,7 +665,7 @@ export async function POST(req: NextRequest) {
           origin,
           booking: data,
           workspace_id,
-          event_type_id: event_type_id || null,
+          event_type_id: requiredEventTypeId,
           service_provider_id: service_provider_id || null,
           department_id: department_id || null,
           invitee_name: invitee_name.trim(),

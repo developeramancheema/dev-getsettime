@@ -12,7 +12,6 @@ import { userActsAsServiceProviderFromMetadata } from "@/lib/service_provider_ro
 import { normalizeDepartmentIdsFromUserMetadata } from "@/lib/sync_department_service_providers_from_team";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import { useLocationContext } from "@app/location";
-import { filterBookableEventTypes } from "@/src/utils/bookingFormUtils";
 import {
   resolveCustomerTimezone,
   resolveProviderTimezone,
@@ -43,13 +42,6 @@ interface Department {
   id: string | number;
   name: string;
   status?: "active" | "inactive";
-}
-
-interface EventType {
-  id: string;
-  title: string;
-  duration_minutes: number | null;
-  status?: string | null;
 }
 
 interface ServiceProvider {
@@ -103,7 +95,6 @@ export default function EmergencyBookingForm() {
     additional_description: "",
   });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [eventTypeIdMaxDuration, setEventTypeIdMaxDuration] = useState<string | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [serviceProviders, setServiceProviders] = useState<ServiceProvider[]>([]);
   const [workspaceOwnerSource, setWorkspaceOwnerSource] =
@@ -126,25 +117,6 @@ export default function EmergencyBookingForm() {
 
   useEffect(() => {
     if (!accessToken) return;
-
-    const fetchEventTypes = async () => {
-      try {
-        const res = await authFetch("/api/event-types");
-        if (res.ok) {
-          const json = await res.json();
-          const types = filterBookableEventTypes((json.data || []) as EventType[]);
-          if (types.length > 0) {
-            const maxDuration = types.reduce((best, t) => {
-              const d = t.duration_minutes ?? 0;
-              return d > (best.duration_minutes ?? 0) ? t : best;
-            }, types[0]);
-            setEventTypeIdMaxDuration(maxDuration.id);
-          }
-        }
-      } catch (err) {
-        console.error("Error fetching event types:", err);
-      }
-    };
 
     const fetchDepartments = async () => {
       try {
@@ -224,7 +196,6 @@ export default function EmergencyBookingForm() {
       }
     };
 
-    fetchEventTypes();
     fetchDepartments();
     fetchServiceProviders();
   }, [accessToken]);
@@ -398,7 +369,6 @@ export default function EmergencyBookingForm() {
           invitee_name: formData.name.trim(),
           invitee_email: formData.email.trim() || null,
           invitee_phone: formData.phone.trim() || null,
-          event_type_id: eventTypeIdMaxDuration || null,
           service_provider_id: formData.service_provider_id || null,
           department_id: formData.department_id || null,
           additional_description: description,

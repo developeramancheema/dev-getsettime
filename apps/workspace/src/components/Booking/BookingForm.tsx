@@ -521,6 +521,10 @@ const BookingForm = ({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
+      if (!booking && !formData.event_type_id.trim()) {
+        setError("Please select an event type.");
+        return;
+      }
       if (hasEventTypeSyncIssues) {
         setError(
           "Please choose valid replacements for the highlighted fields before saving."
@@ -1086,7 +1090,7 @@ const BookingForm = ({
           className={`w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none${locked_select_class}`}
           disabled={assignment_fields_locked || loadingEventTypes}
         >
-          <option value="">Select an event type (Optional)</option>
+          <option value="">Select an event type</option>
           {eventTypes.map((eventType) => (
             <option key={eventType.id} value={eventType.id}>
               {eventType.title}

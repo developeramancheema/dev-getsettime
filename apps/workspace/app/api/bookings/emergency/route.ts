@@ -35,7 +35,6 @@ export async function POST(req: NextRequest) {
       invitee_name,
       invitee_email,
       invitee_phone,
-      event_type_id,
       service_provider_id,
       department_id,
       additional_description,
@@ -117,7 +116,7 @@ export async function POST(req: NextRequest) {
       .from('bookings')
       .insert({
         workspace_id: workspaceId,
-        event_type_id: event_type_id != null ? String(event_type_id).trim() || null : null,
+        event_type_id: null,
         service_provider_id: emergencyServiceProviderId,
         service_provider_name: serviceProviderNameSnapshot,
         department_id: department_id != null ? String(department_id).trim() || null : null,
