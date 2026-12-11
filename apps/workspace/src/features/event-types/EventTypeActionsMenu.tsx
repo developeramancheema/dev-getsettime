@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { LuCheck, LuCopy, LuEllipsisVertical, LuLink2, LuPencil, LuTrash2 } from "react-icons/lu";
+import ScreenGate from "@/src/components/ScreenGate";
 
 const MENU_WIDTH = 176;
 const MENU_HEIGHT = 168;
@@ -92,52 +93,65 @@ export function EventTypeActionsMenu({
   }, [open, update_menu_position]);
 
   return (
-    <div
-      className="relative"
-      data-event-type-actions-menu
-      onMouseDown={stop_menu_event}
-    >
-      <button
-        ref={trigger_ref}
-        type="button"
-        onClick={on_toggle}
-        className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50"
-        aria-label="More actions"
-        aria-expanded={open}
-      >
-        <LuEllipsisVertical className="h-4 w-4" />
-      </button>
-      {open && mounted && menu_position
-        ? createPortal(
-            <div
-              data-event-type-actions-menu
-              className="fixed z-[100] w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
-              style={{
-                top: menu_position.top,
-                left: menu_position.left,
-              }}
-              role="menu"
-              onMouseDown={stop_menu_event}
-            >
-              {on_edit ? (
+    <div className="relative" data-event-type-actions-menu onMouseDown={stop_menu_event}>      
+        <ScreenGate maxWidth={1300}>
+          <button
+            ref={trigger_ref}
+            type="button"
+            onClick={on_toggle}
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50"
+            aria-label="More actions"
+            aria-expanded={open}
+          >
+            <LuEllipsisVertical className="h-4 w-4" />
+          </button>
+          {open && mounted && menu_position
+          ? createPortal(
+              <div
+                data-event-type-actions-menu
+                className="fixed z-[100] w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+                style={{
+                  top: menu_position.top,
+                  left: menu_position.left,
+                }}
+                role="menu"
+                onMouseDown={stop_menu_event}
+              >
+
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={on_edit}
+                  onClick={on_duplicate}
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
                 >
-                  <LuPencil className="h-4 w-4" aria-hidden />
-                  Edit
+                  <LuCopy className="h-4 w-4" aria-hidden />
+                  Duplicate
                 </button>
-              ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={on_delete}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
+                >
+                  <LuTrash2 className="h-4 w-4" aria-hidden />
+                  Delete
+                </button>
+              </div>,
+              document.body
+            )
+          : null}
+        </ScreenGate>
+
+        <ScreenGate minWidth={1301}>
+          <div className="flex items-center gap-2">
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => void on_copy_link()}
                 disabled={copy_disabled || copy_copied}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 ${
+                className={`flex bg-slate-50 border border-slate-200 rounded-xl items-center gap-2 px-3 py-2 text-left text-xs ${
                   copy_copied
-                    ? "cursor-default text-emerald-600"
+                    ? "cursor-default text-emerald-600 bg-emerald-100 border-emerald-200"
                     : "text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                 }`}
               >
@@ -149,32 +163,43 @@ export function EventTypeActionsMenu({
                 ) : (
                   <>
                     <LuLink2 className="h-4 w-4" aria-hidden />
-                    Copy link
+                    Copy
                   </>
                 )}
               </button>
+
               <button
                 type="button"
                 role="menuitem"
                 onClick={on_duplicate}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 bg-slate-100 border border-slate-200 rounded-xl"
               >
                 <LuCopy className="h-4 w-4" aria-hidden />
-                Duplicate
               </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={on_edit}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+              >
+                <LuPencil className="h-4 w-4" aria-hidden />
+                Edit
+              </button>                            
+
               <button
                 type="button"
                 role="menuitem"
                 onClick={on_delete}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl"
               >
-                <LuTrash2 className="h-4 w-4" aria-hidden />
+                <LuTrash2 className="h-4 w-4" aria-hidden /> 
                 Delete
               </button>
-            </div>,
-            document.body
-          )
-        : null}
+
+          </div>
+        </ScreenGate>
+      
     </div>
   );
 }

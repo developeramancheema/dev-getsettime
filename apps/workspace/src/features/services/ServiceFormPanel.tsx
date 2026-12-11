@@ -401,7 +401,7 @@ export function ServiceFormPanel({
 
   return (
     <>
-      <div className="relative ml-auto flex h-full min-h-0 w-full max-w-xl flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl pb-[60px] lg:pb-0">
+      <div className="relative ml-auto flex h-full min-h-0 w-full max-w-xl flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 className="text-lg font-bold text-slate-900">
             {is_edit ? "Edit Service" : "Add Service"}
@@ -416,7 +416,7 @@ export function ServiceFormPanel({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-16 lg:pb-0">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
               {error_message ? (
@@ -844,7 +844,7 @@ export function ServiceFormPanel({
             </div>
 
             <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <div className="flex gap-2 flex-row justify-end">
                 <button
                   type="button"
                   onClick={on_cancel}
