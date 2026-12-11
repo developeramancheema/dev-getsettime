@@ -23,7 +23,10 @@ import {
   resolveEffectiveDurationForBookingRequest,
   validateBookingEndAt,
 } from '@/lib/booking-effective-duration';
-import { load_customer_booking_rules_for_workspace } from '@/lib/customer-booking-rules';
+import {
+  load_customer_booking_rules_for_workspace,
+  load_event_type_customer_actions,
+} from '@/lib/customer-booking-rules';
 import { assert_no_duplicate_invitee_booking_on_date } from '@/lib/invitee_duplicate_booking';
 import {
   fetchActiveDateExceptionsForSlot,
@@ -99,6 +102,17 @@ export async function POST(req: NextRequest) {
     if (!customer_rules.allow_customer_reschedule) {
       return NextResponse.json(
         { error: 'Customer reschedule is not allowed for this workspace.' },
+        { status: 403 }
+      );
+    }
+
+    const event_type_actions = await load_event_type_customer_actions(
+      supabase,
+      booking.event_type_id
+    );
+    if (!event_type_actions.allow_reschedule) {
+      return NextResponse.json(
+        { error: 'Rescheduling is not allowed for this event type.' },
         { status: 403 }
       );
     }

@@ -7,7 +7,10 @@ import {
   resolve_meeting_join_url_from_booking,
 } from '@/src/utils/google_meet';
 import { resolve_workspace_contact_from_general } from '@/src/utils/workspace_contact';
-import { resolve_customer_booking_rules } from '@/lib/customer-booking-rules';
+import {
+  event_type_customer_actions_from_row,
+  resolve_customer_booking_rules,
+} from '@/lib/customer-booking-rules';
 
 export async function GET(
   _req: NextRequest,
@@ -24,7 +27,7 @@ export async function GET(
 
     const { data: booking, error } = await supabase
       .from('bookings')
-      .select('*, event_types(title, duration_minutes, location_type), contacts(name, phone, email)')
+      .select('*, event_types(title, duration_minutes, location_type, allow_reschedule, allow_cancellation), contacts(name, phone, email)')
       .eq('public_code', code)
       .single();
 
@@ -210,6 +213,15 @@ export async function GET(
         : {};
     const workspace_contact = resolve_workspace_contact_from_general(general);
     const customer_booking_rules = resolve_customer_booking_rules(general);
+    const joined_event_type = Array.isArray(booking.event_types)
+      ? booking.event_types[0]
+      : booking.event_types;
+    const event_type_actions = event_type_customer_actions_from_row(
+      joined_event_type as {
+        allow_reschedule?: boolean | null;
+        allow_cancellation?: boolean | null;
+      } | null
+    );
 
     return NextResponse.json({
       booking: safeBooking,
@@ -237,8 +249,12 @@ export async function GET(
         const u = ws?.logo_url;
         return typeof u === 'string' && u.trim() !== '' ? u.trim() : null;
       })(),
-      allow_customer_reschedule: customer_booking_rules.allow_customer_reschedule,
-      allow_customer_cancellation: customer_booking_rules.allow_customer_cancellation,
+      allow_customer_reschedule:
+        customer_booking_rules.allow_customer_reschedule &&
+        event_type_actions.allow_reschedule,
+      allow_customer_cancellation:
+        customer_booking_rules.allow_customer_cancellation &&
+        event_type_actions.allow_cancellation,
     });
   } catch (err: unknown) {
     const error = err as Error;

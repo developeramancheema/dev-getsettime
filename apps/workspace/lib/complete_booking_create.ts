@@ -12,6 +12,10 @@ import {
   find_scheduled_occurrence,
 } from '@/lib/booking_recurrence';
 import { insert_booking_if_capacity } from '@/lib/insert_booking_if_capacity';
+import {
+  BOOKING_EVENT_TYPE_REQUIRED_MESSAGE,
+  required_booking_event_type_id,
+} from '@/lib/booking_event_type_required';
 
 export type loaded_event_type_for_booking = booking_event_type_flow_fields & {
   id: string | number;
@@ -50,6 +54,10 @@ export async function insert_validated_booking(params: {
   | { ok: true; data: Record<string, unknown>; series_id?: string }
   | { ok: false; message: string }
 > {
+  if (!required_booking_event_type_id(params.row.event_type_id)) {
+    return { ok: false, message: BOOKING_EVENT_TYPE_REQUIRED_MESSAGE };
+  }
+
   const capacity = event_type_slot_capacity(params.event_type);
   const create_series = params.book_series === true;
   const window_days =

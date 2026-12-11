@@ -559,7 +559,11 @@ const BookingList = ({ bookings: initialBookings }: BookingListProps) => {
           name: getDisplayName(booking),
           date: formatDate(booking.start_at),
           time: formatTime(booking.start_at),
-          type: booking.event_types?.title || "N/A",
+          type:
+            booking.event_types?.title ||
+            (String(booking.status || "").toLowerCase() === "emergency"
+              ? "Emergency"
+              : "N/A"),
           event_type_duration_minutes:
             booking.event_types?.duration_minutes ?? null,
           status: booking.status || "Pending",

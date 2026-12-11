@@ -1127,7 +1127,7 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-8 text-center shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Reschedule not available</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Online rescheduling is disabled for this workspace. Please contact the business
+            Online rescheduling is not available for this booking. Please contact the business
             directly if you need to change your appointment.
           </p>
         </div>

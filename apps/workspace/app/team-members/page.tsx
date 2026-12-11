@@ -32,6 +32,7 @@ import { useAuth } from "@/src/providers/AuthProvider";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import { ConfirmModal } from "@/src/components/ui/ConfirmModal";
 import { toast } from "@/src/components/ui/toast";
+import { authEmailFormatError } from "@/lib/auth_email";
 import { UpgradePlanModal } from "@/src/components/Subscription/UpgradePlanModal";
 import {
   useSubscription,
@@ -280,6 +281,8 @@ export default function TeamMembersPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [showMemberForm, setShowMemberForm] = useState(false);
   const [showInviteForm, setShowInviteForm] = useState(false);
+  const [inviteFormError, setInviteFormError] = useState<string | null>(null);
+  const [providerInviteError, setProviderInviteError] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [memberFormData, setMemberFormData] = useState({
     name: "",
@@ -401,9 +404,10 @@ export default function TeamMembersPage() {
       ) {
         return;
       }
+      if (data.email !== inviteFormData.email) setInviteFormError(null);
       setInviteFormData(data);
     },
-    [inviteFormData.role, showAdminLimitUpgrade]
+    [inviteFormData.email, inviteFormData.role, showAdminLimitUpgrade]
   );
 
   const handleMemberFormChange = useCallback(
@@ -422,11 +426,13 @@ export default function TeamMembersPage() {
       ) {
         return;
       }
+      if (data.email !== memberFormData.email) setProviderInviteError(null);
       setMemberFormData(data);
     },
     [
       roleModalMember,
       editingMember,
+      memberFormData.email,
       memberFormData.role,
       showAdminLimitUpgrade,
     ]
@@ -572,6 +578,7 @@ export default function TeamMembersPage() {
     });
     setProviderSelectedDepartmentNames([]);
     setProviderInviteUrl(null);
+    setProviderInviteError(null);
   };
 
   const toggleProviderDepartmentName = (name: string) => {
@@ -603,6 +610,15 @@ export default function TeamMembersPage() {
         return;
       }
 
+      const providerEmailError = authEmailFormatError(memberFormData.email);
+      if (providerEmailError) {
+        setProviderInviteError(providerEmailError);
+        toast.error(providerEmailError);
+        setLoading(false);
+        return;
+      }
+      setProviderInviteError(null);
+
       if (showProviderLimitUpgrade()) {
         setLoading(false);
         return;
@@ -627,6 +643,7 @@ export default function TeamMembersPage() {
       if (response.ok) {
         const data = await response.json();
         toast.success("Provider invite sent successfully.");
+        setProviderInviteError(null);
         setProviderInviteUrl(data.inviteUrl);
         await refreshWorkspaceMembers();
       } else {
@@ -640,7 +657,9 @@ export default function TeamMembersPage() {
           );
           setUpgradeModalOpen(true);
         } else {
-          toast.error(errorData.error || "Failed to send provider invite");
+          const message = errorData.error || "Failed to send provider invite";
+          setProviderInviteError(message);
+          toast.error(message);
         }
       }
     } catch (err) {
@@ -662,6 +681,7 @@ export default function TeamMembersPage() {
       departments: [],
     });
     setInviteUrl(null);
+    setInviteFormError(null);
   };
 
   const toggleDepartment = (departmentId: number) => {
@@ -945,6 +965,15 @@ export default function TeamMembersPage() {
         return;
       }
 
+      const staffEmailError = authEmailFormatError(inviteFormData.email);
+      if (staffEmailError) {
+        setInviteFormError(staffEmailError);
+        toast.error(staffEmailError);
+        setLoading(false);
+        return;
+      }
+      setInviteFormError(null);
+
       const response = await fetch('/api/invites', {
         method: 'POST',
         headers: {
@@ -963,6 +992,7 @@ export default function TeamMembersPage() {
       if (response.ok) {
         const data = await response.json();
         toast.success("Invite created successfully.");
+        setInviteFormError(null);
         setInviteUrl(data.inviteUrl);
       } else {
         const errorData = (await response.json()) as {
@@ -975,7 +1005,9 @@ export default function TeamMembersPage() {
           );
           setUpgradeModalOpen(true);
         } else {
-          toast.error(errorData.error || "Failed to create invite");
+          const message = errorData.error || "Failed to create invite";
+          setInviteFormError(message);
+          toast.error(message);
         }
       }
     } catch (error) {
@@ -1434,9 +1466,10 @@ export default function TeamMembersPage() {
         selectedDepartmentNames={providerSelectedDepartmentNames}
         memberFormData={memberFormData}
         inviteUrl={providerInviteUrl}
+        error={providerInviteError}
         onCancel={handleMemberFormCancel}
         onSubmit={handleProviderInviteSubmit}
-        onChange={setMemberFormData}
+        onChange={handleMemberFormChange}
         onToggleDepartmentName={toggleProviderDepartmentName}
       />
 
@@ -1508,6 +1541,7 @@ export default function TeamMembersPage() {
         departments={departments}
         inviteFormData={inviteFormData}
         inviteUrl={inviteUrl}
+        error={inviteFormError}
         onCancel={handleInviteFormCancel}
         onSubmit={handleInviteFormSubmit}
         onChange={handleInviteFormChange}

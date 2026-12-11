@@ -51,6 +51,10 @@ import {
   load_event_type_for_booking,
   uses_offered_schedule_slots,
 } from '@/lib/complete_booking_create';
+import {
+  BOOKING_EVENT_TYPE_REQUIRED_MESSAGE,
+  required_booking_event_type_id,
+} from '@/lib/booking_event_type_required';
 import { should_block_booking_on_external_calendar } from '@/src/features/booking-flow';
 import {
   advance_booking_limits,
@@ -461,12 +465,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Workspace ID not found' }, { status: 400 });
     }
 
+    const requiredEventTypeId = required_booking_event_type_id(event_type_id);
+    if (!requiredEventTypeId) {
+      return NextResponse.json(
+        { error: BOOKING_EVENT_TYPE_REQUIRED_MESSAGE },
+        { status: 400 }
+      );
+    }
+
     const loadedEventType = await load_event_type_for_booking(
       supabase,
       workspaceId,
-      event_type_id
+      requiredEventTypeId
     );
-    if (event_type_id && !loadedEventType) {
+    if (!loadedEventType) {
       return NextResponse.json({ error: 'Event type not found' }, { status: 404 });
     }
     if (loadedEventType?.status === 'draft') {
@@ -496,7 +508,7 @@ export async function POST(req: NextRequest) {
     const effectiveDurationMinutes = await resolveEffectiveDurationForBookingRequest(
       supabase,
       workspaceId,
-      event_type_id,
+      requiredEventTypeId,
       metadata
     );
     const durationValidation = validateBookingEndAt(
@@ -729,7 +741,7 @@ export async function POST(req: NextRequest) {
           tzFields.provider_timezone ||
           tzFields.customer_timezone ||
           'UTC',
-        event_type_id,
+        event_type_id: requiredEventTypeId,
         invitee: {
           invitee_email: invitee_email?.trim() || null,
           invitee_phone: invitee_phone_e164,
@@ -755,7 +767,7 @@ export async function POST(req: NextRequest) {
       booking_window_days: advance_limits.booking_window_days,
       row: {
         workspace_id: workspaceId,
-        event_type_id: event_type_id || null,
+        event_type_id: requiredEventTypeId,
         service_provider_id: service_provider_id || null,
         service_provider_name: serviceProviderNameSnapshot,
         department_id: department_id || null,
@@ -804,7 +816,7 @@ export async function POST(req: NextRequest) {
           origin,
           booking: data,
           workspace_id: workspaceId,
-          event_type_id: event_type_id || null,
+          event_type_id: requiredEventTypeId,
           service_provider_id: service_provider_id || null,
           department_id: department_id || null,
           invitee_name: invitee_name.trim(),

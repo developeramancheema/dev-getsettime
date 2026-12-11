@@ -575,7 +575,9 @@ export function BookingDetailsCard({
   }, [booking.event_type_id, eventTypes]);
 
   const event_type_title =
-    booking.event_types?.title?.trim() || matched_event_type?.title?.trim() || '';
+    booking.event_types?.title?.trim() ||
+    matched_event_type?.title?.trim() ||
+    (String(booking.status || '').toLowerCase() === 'emergency' ? 'Emergency' : '');
 
   const eventDurationInner = getEventTypeDurationInner(
     booking.event_types?.duration_minutes ?? matched_event_type?.duration_minutes
