@@ -269,7 +269,7 @@ export function EventTypeListMobileCards({
                     on_row_click(item);
                   }
                 }}
-                className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-left shadow-sm transition hover:bg-slate-50/60"
+                className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:bg-slate-50/60"
               >
                 {on_toggle_select ? (
                   <input
@@ -277,18 +277,18 @@ export function EventTypeListMobileCards({
                     checked={selected}
                     onClick={stop}
                     onChange={() => on_toggle_select(item.id)}
-                    className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     aria-label={`Select ${item.title}`}
                   />
                 ) : null}
 
                 <div
                   className={cn(
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
                     card_gradient(item.id)
                   )}
                 >
-                  <CalendarDays className="h-5 w-5" />
+                  <CalendarDays className="h-4 w-4" />
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -305,7 +305,7 @@ export function EventTypeListMobileCards({
                   </span>
                 </div>
 
-                <div className="hidden min-w-[140px] shrink-0 sm:block">
+                <div className="hidden w-[120px] shrink-0 sm:block">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-slate-700">
                       {duration_label}
@@ -350,40 +350,30 @@ export function EventTypeListMobileCards({
 
                     <button
                       type="button"
+                      role="menuitem"
+                      onClick={() => on_duplicate?.(item)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 text-xs"
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden />                  
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => on_edit?.(item)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
                     >
                       <SquarePen className="h-3.5 w-3.5" />
-                      Edit
                     </button>
 
-                    {set_open_menu_id ? (
-                      <EventTypeActionsMenu
-                        open={open_menu_id === item.id}
-                        copy_disabled={copy_disabled}
-                        copy_copied={copy_copied}
-                        on_toggle={() =>
-                          set_open_menu_id((prev) =>
-                            prev === item.id ? null : item.id
-                          )
-                        }
-                        on_edit={() => {
-                          set_open_menu_id(null);
-                          on_edit?.(item);
-                        }}
-                        on_copy_link={() => {
-                          void on_copy_link?.(item);
-                        }}
-                        on_duplicate={() => {
-                          set_open_menu_id(null);
-                          on_duplicate?.(item);
-                        }}
-                        on_delete={() => {
-                          set_open_menu_id(null);
-                          on_delete?.(item);
-                        }}
-                      />
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => on_delete?.(item)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 text-xs"
+                      aria-label={`Delete ${item.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+
                   </div>
                 ) : null}
               </div>

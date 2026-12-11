@@ -952,9 +952,9 @@ const BookingList = ({ bookings: initialBookings }: BookingListProps) => {
                             <h3 className="truncate text-sm font-semibold capitalize text-slate-900 sm:text-[15px]">
                               {displayBooking.name}
                             </h3>
-                            <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                            <span className="inline-flex gap-1.5 rounded-full sm:bg-slate-100 sm:px-2.5 sm:py-1 text-xs font-medium text-slate-600">
                               <Video className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                              <span className="truncate">{sessionLabel}</span>
+                              <span>{sessionLabel}</span>
                             </span>
                           </div>
 
@@ -965,11 +965,11 @@ const BookingList = ({ bookings: initialBookings }: BookingListProps) => {
 
                           {/* Phone: date/time under identity */}
                           <div className="mt-2 flex flex-col gap-1 sm:hidden">
-                            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                               <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
                               {displayBooking.date}
                             </span>
-                            <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                               <Clock3 className="h-3.5 w-3.5 text-slate-400" />
                               {displayBooking.time}
                             </span>

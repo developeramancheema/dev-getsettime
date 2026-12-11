@@ -1223,10 +1223,9 @@ export default function DepartmentsPage() {
 
             <div className="rounded-xl">
               
-              {/* Mobile View */}
-              <ScreenGate maxWidth={1023}> 
+              {/* Mobile & Tablet View */}
+              <ScreenGate maxWidth={1300}> 
                 <div className="w-full">
-
                   <div className="space-y-2 md:pt-2">
                     {isPageLoading ? (
                       <DepartmentTableRowsSkeleton showActions={showRowActions} />
@@ -1266,7 +1265,7 @@ export default function DepartmentsPage() {
                           const doctorCount = getDepartmentDoctorCount(dep.id);
 
                           return (
-                            <div key={dep.id} className="group">
+                            <div key={dep.id}>
                               <div
                                 role={showRowActions ? "button" : undefined}
                                 tabIndex={showRowActions ? 0 : undefined}
@@ -1282,13 +1281,12 @@ export default function DepartmentsPage() {
                                   }
                                 }}
                                 className={classNames(
-                                  "relative flex w-full items-start md:items-center justify-between rounded-xl border border-slate-200 px-4 py-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-slate-50/50 hover:shadow-sm",
+                                  "rounded-xl border border-slate-200 bg-white px-3.5 py-3.5 transition hover:border-slate-300 sm:px-4",
                                   showRowActions && "cursor-pointer"
                                 )}
                               >
-                                <div className="flex items-start flex-col sm:items-center gap-3 pr-4">
-                                  <div className="flex gap-2">
-                                    {/* Icon */}
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex min-w-0 items-start gap-2.5 sm:items-center sm:gap-3">
                                     <div
                                       className={classNames(
                                         "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm",
@@ -1298,107 +1296,70 @@ export default function DepartmentsPage() {
                                       <FaUserDoctor className="h-5 w-5" />
                                     </div>
 
-                                    {/* Content */}
                                     <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-slate-900">
+                                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 sm:line-clamp-1">
                                         {dep.name}
                                       </p>
-
-                                      {dep.description ? (
-                                        <p className="mt-0.5 line-clamp-1 text-sm text-slate-500">
-                                          {dep.description}
-                                        </p>
-                                      ) : (
-                                        // <p className="mt-0.5 text-xs text-slate-400">
-                                        //   {doctorCount} consultant
-                                        //   {doctorCount !== 1 ? "s" : ""}
-                                        // </p>
-                                        <DepartmentServicesCell
-                                          count={services.length}
-                                          departmentId={dep.id}
-                                          departmentName={dep.name}
-                                          countClassName="text-slate-400"
-                                          wrapperClassName="mt-0.5"
-                                          onAdd={openAddServiceForDepartment}
-                                          canAdd={showRowActions}
-                                        />
-                                      )}
+                                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500">
+                                        <span>
+                                          {doctorCount} consultant
+                                          {doctorCount === 1 ? "" : "s"}
+                                        </span>
+                                        <div className="hidden items-center gap-x-1.5 sm:flex">
+                                          <span className="text-slate-300" aria-hidden>
+                                            •
+                                          </span>
+                                          {services.length > 0 ? (
+                                            <span>
+                                              {services.length} service
+                                              {services.length === 1 ? "" : "s"}
+                                            </span>
+                                          ) : (
+                                            <DepartmentServicesCell
+                                              count={services.length}
+                                              departmentId={dep.id}
+                                              departmentName={dep.name}
+                                              countClassName="text-slate-500"
+                                              onAdd={openAddServiceForDepartment}
+                                              canAdd={showRowActions}
+                                            />
+                                          )}
+                                        </div>
+                                      </div>
                                     </div>
                                   </div>
 
-                                  <ScreenGate maxWidth={639}>
-                                    {/* Assigned mobile */}
-                                    <div className="flex shrink-0 items-center gap-3">
-                                      {assigned.length === 0 ? (
-                                        <span className="text-sm text-slate-400">
-                                          Unassigned
-                                        </span>
-                                      ) : (
-                                        <>
-                                          <div className="flex shrink-0 items-center">
-                                            {assigned.slice(0, 3).map((doctor, index) => (
-                                              <div
-                                                key={doctor.id}
-                                                className={classNames(
-                                                  "relative rounded-full ring-2 ring-white",
-                                                  index > 0 && "-ml-2"
-                                                )}
-                                                style={{
-                                                  zIndex: assigned.length - index,
-                                                }}
-                                              >
-                                                <WorkspaceUserAvatar
-                                                  name={doctor.name}
-                                                  userId={doctor.id}
-                                                  size="sm"
-                                                />
-                                              </div>
-                                            ))}
-
-                                            {assigned.length > 3 && (
-                                              <span
-                                                className="
-                                                  relative -ml-2
-                                                  flex h-7 w-7
-                                                  items-center justify-center
-                                                  rounded-full
-                                                  bg-slate-100
-                                                  text-sm font-semibold
-                                                  text-slate-600
-                                                  ring-2 ring-white
-                                                "
-                                              >
-                                                +{assigned.length - 3}
-                                              </span>
-                                            )}
-                                          </div>
-
-                                          <div className="min-w-0">
-                                            <p className="truncate text-sm font-medium text-slate-700">
-                                              {assigned[0]?.name}
-                                            </p>
-
-                                            {assigned.length > 1 && (
-                                              <p className="text-sm text-slate-400">
-                                                +{assigned.length - 1} more
-                                              </p>
-                                            )}
-                                          </div>
-                                        </>
+                                  <span
+                                    className={classNames(
+                                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+                                      departmentStatusBadgeClass(dep.status)
+                                    )}
+                                  >
+                                    <span
+                                      className={classNames(
+                                        "h-1.5 w-1.5 rounded-full",
+                                        dep.status === "active"
+                                          ? "bg-emerald-500"
+                                          : dep.status === "draft"
+                                            ? "bg-slate-400"
+                                            : "bg-amber-500"
                                       )}
-                                    </div>
-                                  </ScreenGate>
+                                      aria-hidden
+                                    />
+                                    {departmentStatusLabel(dep.status)}
+                                  </span>
                                 </div>
-                                
-                                <ScreenGate minWidth={640}>
-                                  {/* Assigned */}
-                                  <div className="flex shrink-0 items-center gap-3 px-4">
+
+                                <div className="my-3 border-t border-slate-100" />
+
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                  <div className="flex min-w-0 items-center justify-between gap-3">
                                     {assigned.length === 0 ? (
                                       <span className="text-sm text-slate-400">
                                         Unassigned
                                       </span>
                                     ) : (
-                                      <>
+                                      <div className="flex min-w-0 items-center gap-2.5">
                                         <div className="flex shrink-0 items-center">
                                           {assigned.slice(0, 3).map((doctor, index) => (
                                             <div
@@ -1418,145 +1379,95 @@ export default function DepartmentsPage() {
                                               />
                                             </div>
                                           ))}
-
                                           {assigned.length > 3 && (
-                                            <span
-                                              className="
-                                                relative -ml-2
-                                                flex h-7 w-7
-                                                items-center justify-center
-                                                rounded-full
-                                                bg-slate-100
-                                                text-sm font-semibold
-                                                text-slate-600
-                                                ring-2 ring-white
-                                              "
-                                            >
+                                            <span className="relative -ml-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 ring-2 ring-white">
                                               +{assigned.length - 3}
                                             </span>
                                           )}
                                         </div>
-
-                                        <div className="min-w-0">
-                                          <p className="truncate text-sm font-medium text-slate-700">
+                                        <p className="min-w-0 text-sm leading-snug">
+                                          <span className="block truncate font-medium text-slate-800">
                                             {assigned[0]?.name}
-                                          </p>
-
-                                          {assigned.length > 1 && (
-                                            <p className="text-sm text-slate-400">
+                                          </span>
+                                          {assigned.length > 1 ? (
+                                            <span className="block text-slate-400">
                                               +{assigned.length - 1} more
-                                            </p>
-                                          )}
-                                        </div>
-                                      </>
+                                            </span>
+                                          ) : null}
+                                        </p>
+                                      </div>
                                     )}
-                                  </div>
-                                </ScreenGate>
 
-                                {/* ACTION */}
-                                {showRowActions && (
-                                  <div
-                                    className="flex shrink-0 flex-col items-end justify-end gap-2"
-                                    onClick={(e) => e.stopPropagation()}
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                  >
-                                    {/* STATUS */}
-                                    <div className="">
-                                      <span
+                                    <div className="shrink-0 sm:hidden">
+                                      <DepartmentServicesCell
+                                        count={services.length}
+                                        departmentId={dep.id}
+                                        departmentName={dep.name}
+                                        countClassName="text-slate-600"
+                                        onAdd={openAddServiceForDepartment}
+                                        canAdd={showRowActions}
+                                      />
+                                    </div>
+                                  </div>
+
+                                  {showRowActions && (
+                                    <div
+                                      className="flex flex-wrap w-full items-center gap-1 sm:w-auto sm:shrink-0"
+                                      onClick={(e) => e.stopPropagation()}
+                                      onKeyDown={(e) => e.stopPropagation()}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditDepartment(dep)}
+                                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer sm:flex-none sm:px-3"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5 shrink-0" />
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busyAction}
+                                        onClick={() => {
+                                          setRowMenuId(null);
+                                          void toggleDepartmentStatus(dep);
+                                        }}
                                         className={classNames(
-                                          "inline-flex rounded-full px-3 py-1 text-xs font-medium",
-                                          departmentStatusBadgeClass(dep.status)
+                                          "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3",
+                                          dep.status === "inactive"
+                                            ? "border-emerald-200 bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                                            : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
                                         )}
                                       >
-                                        {departmentStatusLabel(dep.status)}
-                                      </span>
-                                    </div>
-
-                                    <div className="flex gap-2">
-                                      <PortalActionsMenu
-                                        open={rowMenuId === dep.id}
-                                        onToggle={() =>
-                                          setRowMenuId((prev) =>
-                                            prev === dep.id ? null : dep.id
-                                          )
+                                        {dep.status === "inactive" ? (
+                                          <>
+                                            <Power className="h-3.5 w-3.5 shrink-0" />
+                                            Activate
+                                          </>
+                                        ) : (
+                                          <>
+                                            <PowerOff className="h-3.5 w-3.5 shrink-0" />
+                                            Inactivate
+                                          </>
+                                        )}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          busyAction || departments.length === 1
                                         }
+                                        onClick={() => {
+                                          setRowMenuId(null);
+                                          handleDeleteDepartmentClick(dep.id);
+                                        }}
+                                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 transition hover:bg-rose-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3"
                                       >
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditDepartment(dep)}
-                                          className="
-                                            flex w-full items-center gap-2
-                                            rounded-lg px-3 py-2
-                                            text-sm text-indigo-600
-                                            hover:bg-indigo-50
-                                            disabled:opacity-60
-                                          "
-                                        >
-                                          <Pencil className="h-3.5 w-3.5" />
-
-                                          <span className="">
-                                            Edit
-                                          </span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          disabled={busyAction}
-                                          onClick={() => {
-                                            setRowMenuId(null);
-                                            void toggleDepartmentStatus(dep);
-                                          }}
-                                          className="
-                                            flex w-full items-center gap-2
-                                            rounded-lg px-3 py-2
-                                            text-sm text-slate-700
-                                            hover:bg-slate-50
-                                            disabled:opacity-60
-                                          "
-                                        >
-                                          {dep.status === "inactive" ? (
-                                            <>
-                                              <Power className="h-3.5 w-3.5" />
-                                              Activate
-                                            </>
-                                          ) : (
-                                            <>
-                                              <PowerOff className="h-3.5 w-3.5" />
-                                              Inactivate
-                                            </>
-                                          )}
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          disabled={
-                                            busyAction || departments.length === 1
-                                          }
-                                          onClick={() => {
-                                            setRowMenuId(null);
-                                            handleDeleteDepartmentClick(dep.id);
-                                          }}
-                                          className="
-                                            flex w-full items-center gap-2
-                                            rounded-lg px-3 py-2
-                                            text-sm text-red-600
-                                            hover:bg-red-50
-                                            disabled:opacity-60
-                                          "
-                                        >
-                                          <Trash2 className="h-3.5 w-3.5" />
-                                          Delete
-                                        </button>
-                                      </PortalActionsMenu>
+                                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                        Delete
+                                      </button>
                                     </div>
-
-                                  </div>
-                                )}
-
+                                  )}
+                                </div>
                               </div>
-
                             </div>
                           );
                         })}
@@ -1567,25 +1478,25 @@ export default function DepartmentsPage() {
               </ScreenGate>
               
               {/* Desktop View */}
-              <ScreenGate minWidth={1024}> 
+              <ScreenGate minWidth={1301}> 
                 <div className="overflow-hidden overflow-x-auto">
                   <table className="w-full border-collapse">
                     <thead className="bg-slate-100">
                       <tr className="text-left text-sm text-slate-900">
-                        <th className="px-6 py-4 font-semibold">
+                        <th className="px-3 py-4 font-semibold">
                           Department
                         </th>
-                        <th className="px-6 py-4 font-semibold">
+                        <th className="px-3 py-4 font-semibold">
                           Department consultants
                         </th>
-                        <th className="px-6 py-4 font-semibold">
+                        <th className="px-3 py-4 font-semibold">
                           Services
                         </th>
-                        <th className="px-6 py-4 font-semibold">
+                        <th className="px-3 py-4 font-semibold">
                           Status
                         </th>
                         {showRowActions && (
-                          <th className="px-6 py-4 text-right font-semibold">
+                          <th className="px-3 py-4 text-right font-semibold">
                             Action
                           </th>
                         )}
@@ -1635,7 +1546,7 @@ export default function DepartmentsPage() {
                                   showRowActions && "cursor-pointer"
                                 )}
                               >
-                                <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Department">
+                                <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                   <div className="flex max-[1301px]:justify-end gap-2.5">
                                     <div
                                       className={classNames(
@@ -1663,7 +1574,7 @@ export default function DepartmentsPage() {
                                   </div>
                                 </td>
 
-                                <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Provider">
+                                <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                   {assigned.length === 0 ? (
                                     <span className="text-sm text-slate-400">
                                       Unassigned
@@ -1708,7 +1619,7 @@ export default function DepartmentsPage() {
                                   )}
                                 </td>
 
-                                <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Services">
+                                <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                   <DepartmentServicesCell
                                     count={services.length}
                                     departmentId={dep.id}
@@ -1719,7 +1630,7 @@ export default function DepartmentsPage() {
                                   />
                                 </td>
 
-                                <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Status">
+                                <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                   <span
                                     className={classNames(
                                       "inline-flex rounded-full px-2.5 py-1 text-xs font-medium",
@@ -1732,12 +1643,61 @@ export default function DepartmentsPage() {
 
                                 {showRowActions && (
                                   <td
-                                    className="px-6 py-5 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
-                                    data-label="Action"
+                                    className="px-3 py-4 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"                                    
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <div className="flex items-center justify-end gap-2">
-                                      <PortalActionsMenu
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditDepartment(dep)}
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={busyAction}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            void toggleDepartmentStatus(dep);
+                                          }}
+                                          className={classNames(
+                                            "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer",
+                                            dep.status === "inactive"
+                                              ? "border-emerald-200 bg-emerald-100 text-emerald-600 hover:bg-emerald-200"
+                                              : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                                          )}
+                                        >
+                                          {dep.status === "inactive" ? (
+                                            <>
+                                              <Power className="h-3.5 w-3.5" />
+                                              Activate
+                                            </>
+                                          ) : (
+                                            <>
+                                              <PowerOff className="h-3.5 w-3.5" />
+                                              Inactivate
+                                            </>
+                                          )}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={
+                                            busyAction || departments.length === 1
+                                          }
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            handleDeleteDepartmentClick(dep.id);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100 cursor-pointer"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                          Delete
+                                        </button>
+                                      {/* <PortalActionsMenu
                                         open={rowMenuId === dep.id}
                                         onToggle={() =>
                                           setRowMenuId((prev) =>
@@ -1790,7 +1750,7 @@ export default function DepartmentsPage() {
                                           <Trash2 className="h-3.5 w-3.5" />
                                           Delete
                                         </button>
-                                      </PortalActionsMenu>
+                                      </PortalActionsMenu> */}
                                     </div>
                                   </td>
                                 )}
