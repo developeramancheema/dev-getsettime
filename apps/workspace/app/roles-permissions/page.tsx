@@ -72,35 +72,50 @@ function group_rows_by_resource(rows: permission_row[]): { resource: string; row
   }));
 }
 
-function PermissionCell({ allowed, col_index }: { allowed: boolean; col_index: number }) {
-  const label = `${ROLE_HEADERS[col_index]}`;
+function PermissionMark({
+  allowed,
+  label,
+  compact = false,
+}: {
+  allowed: boolean;
+  label: string;
+  compact?: boolean;
+}) {
   return (
-    <td className="px-3 py-3 text-center border-b border-slate-100" data-label={label}>
-      <span
-        className={`inline-flex h-9 w-9 items-center justify-center rounded-full border-2 ${
-          allowed
-            ? "border-emerald-200 bg-emerald-100 text-emerald-700"
-            : "border-slate-200 bg-slate-100 text-slate-400"
-        }`}
-        aria-label={`${label}: ${allowed ? "allowed" : "not allowed"}`}
-      >
-        {allowed ? (
-          <svg
-            className="h-4 w-4 shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.5}
-            aria-hidden
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        ) : (
-          <span className="text-lg font-light leading-none text-slate-400" aria-hidden>
-            —
-          </span>
-        )}
-      </span>
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-full border-2 ${
+        compact ? "h-7 w-7" : "h-9 w-9"
+      } ${
+        allowed
+          ? "border-emerald-200 bg-emerald-100 text-emerald-700"
+          : "border-slate-200 bg-slate-100 text-slate-400"
+      }`}
+      aria-label={`${label}: ${allowed ? "allowed" : "not allowed"}`}
+    >
+      {allowed ? (
+        <svg
+          className={compact ? "h-3.5 w-3.5 shrink-0" : "h-4 w-4 shrink-0"}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2.5}
+          aria-hidden
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      ) : (
+        <span className="text-base font-light leading-none text-slate-400" aria-hidden>
+          —
+        </span>
+      )}
+    </span>
+  );
+}
+
+function PermissionCell({ allowed, col_index }: { allowed: boolean; col_index: number }) {
+  return (
+    <td className="border-b border-slate-100 px-3 py-3 text-center">
+      <PermissionMark allowed={allowed} label={ROLE_HEADERS[col_index]} />
     </td>
   );
 }
@@ -221,7 +236,35 @@ export default function RolesPermissionsPage() {
                       aria-labelledby={`${acc_id}-trigger`}
                       className="border-t border-slate-200"
                     >
-                      <div className="max-h-[min(70vh,480px)] overflow-auto">
+                      <div className="divide-y divide-slate-100 min-[1300px]:hidden">
+                        {row_indices.map((row_index) => {
+                          const row = INITIAL_PERMISSION_ROWS[row_index];
+                          return (
+                            <div key={`${row.resource}-${row.action}`} className="px-3 py-3 sm:px-4">
+                              <p className="text-sm font-semibold text-slate-800">{row.action}</p>
+                              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                {row.granted.map((allowed, col_index) => (
+                                  <li
+                                    key={col_index}
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5"
+                                  >
+                                    <span className="min-w-0 truncate text-xs text-slate-600">
+                                      {ROLE_HEADERS[col_index]}
+                                    </span>
+                                    <PermissionMark
+                                      allowed={allowed}
+                                      label={ROLE_HEADERS[col_index]}
+                                      compact
+                                    />
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="hidden max-h-[min(70vh,480px)] overflow-auto min-[1300px]:block">
                         <table className="w-full border-collapse text-left text-sm">
                           <AccordionSectionTableHead />
                           <tbody>
@@ -234,7 +277,7 @@ export default function RolesPermissionsPage() {
                                 >
                                   <th
                                     scope="row"
-                                    className="w-full min-[1300px]:w-fit z-10 border-r border-slate-100 bg-white px-4 py-3 text-left font-medium text-slate-700"
+                                    className="sticky left-0 z-10 border-r border-slate-100 bg-white px-4 py-3 text-left font-medium text-slate-700"
                                   >
                                     {row.action}
                                   </th>

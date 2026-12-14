@@ -1394,7 +1394,7 @@ export default function ServicesPage() {
                   return (
                     <div
                       key={service.id}
-                      className="rounded-xl border border-slate-200 bg-white px-3.5 py-3.5 sm:px-4"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4"
                     >
                       <div
                         role={showRowActions ? "button" : undefined}
@@ -1517,7 +1517,7 @@ export default function ServicesPage() {
 
                         {showRowActions ? (
                           <div
-                            className="relative z-10 flex w-full items-center gap-2 sm:w-auto sm:shrink-0"
+                            className="relative z-10 flex w-full items-center gap-1 sm:w-auto sm:shrink-0"
                             onClick={(e) => e.stopPropagation()}
                             onMouseDown={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
@@ -1528,7 +1528,7 @@ export default function ServicesPage() {
                                 e.stopPropagation();
                                 openEditService(service);
                               }}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer sm:flex-none sm:px-3"
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs text-indigo-700 transition hover:bg-indigo-100 cursor-pointer sm:flex-none sm:px-3"
                             >
                               <Pencil className="h-3.5 w-3.5 shrink-0" />
                               Edit
@@ -1542,7 +1542,7 @@ export default function ServicesPage() {
                                 handleToggleServiceStatus(service);
                               }}
                               className={classNames(
-                                "inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3",
+                                "inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-2 text-xs transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3",
                                 service.status === "active"
                                   ? "border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100"
                                   : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
@@ -1559,7 +1559,7 @@ export default function ServicesPage() {
                                 setRowMenuId(null);
                                 setServiceToDelete(service);
                               }}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-2 py-2 text-xs font-medium text-rose-600 transition hover:bg-rose-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3"
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2 py-2 text-xs text-red-600 transition hover:bg-red-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3"
                             >
                               <Trash2 className="h-3.5 w-3.5 shrink-0" />
                               Delete

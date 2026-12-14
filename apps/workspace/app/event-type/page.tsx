@@ -1380,7 +1380,7 @@ export default function EventTypes() {
                     <Globe className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-bold text-slate-900">{default_timezone_label}</p>
+                    <p className="text-sm font-bold text-slate-900">{default_timezone_label}</p>
                     <p className="text-sm font-medium text-slate-500">Default timezone</p>
                   </div>
                 </div>

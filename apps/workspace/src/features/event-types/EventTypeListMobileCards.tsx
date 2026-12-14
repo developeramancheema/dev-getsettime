@@ -134,7 +134,7 @@ export function EventTypeListMobileCards({
         return (
           <div key={item.id}>
             {/* Mobile view */}
-            <ScreenGate maxWidth={639}>
+            <ScreenGate maxWidth={767}>
               <div
                 role="button"
                 tabIndex={0}
@@ -147,28 +147,28 @@ export function EventTypeListMobileCards({
                 }}
                 className="w-full cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition active:bg-slate-50"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   {on_toggle_select ? (
                     <input
                       type="checkbox"
                       checked={selected}
                       onClick={stop}
                       onChange={() => on_toggle_select(item.id)}
-                      className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                       aria-label={`Select ${item.title}`}
                     />
                   ) : null}
 
                   <div
                     className={cn(
-                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+                      "flex sm:h-11 sm:w-11 h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
                       card_gradient(item.id)
                     )}
                   >
-                    <CalendarDays className="h-5 w-5" />
+                    <CalendarDays className="sm:h-5 sm:w-5 h-4 w-4" />
                   </div>
 
-                  <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                  <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
                     {item.title}
                   </p>
 
@@ -204,7 +204,7 @@ export function EventTypeListMobileCards({
 
                 {show_actions ? (
                   <div
-                    className="mt-3 flex items-center gap-2"
+                    className="mt-3 flex items-center gap-1.5"
                     onClick={stop}
                   >
                     <button
@@ -212,7 +212,7 @@ export function EventTypeListMobileCards({
                       disabled={copy_disabled || copy_copied}
                       onClick={() => on_copy_link?.(item)}
                       className={cn(
-                        "inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+                        "inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-medium transition",
                         copy_copied
                           ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -228,29 +228,29 @@ export function EventTypeListMobileCards({
 
                     <button
                       type="button"
-                      onClick={() => on_edit?.(item)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                      onClick={() => on_duplicate?.(item)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+                      aria-label={`Duplicate ${item.title}`}
                     >
-                      <SquarePen className="h-3.5 w-3.5" />
-                      Edit
+                      <Copy className="h-3.5 w-3.5" />
+                      Duplicate
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => on_duplicate?.(item)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
-                      aria-label={`Duplicate ${item.title}`}
+                      onClick={() => on_edit?.(item)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
                     >
-                      <Copy className="h-4 w-4" />
+                      <SquarePen className="h-3.5 w-3.5" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => on_delete?.(item)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100"
+                      className="inline-flex items-center justify-center px-2 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-600 transition hover:bg-rose-100"
                       aria-label={`Delete ${item.title}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ) : null}
@@ -258,7 +258,7 @@ export function EventTypeListMobileCards({
             </ScreenGate>
 
             {/* Tablet view */}
-            <ScreenGate minWidth={640} maxWidth={1300}>
+            <ScreenGate minWidth={768} maxWidth={1300}>
               <div
                 role="button"
                 tabIndex={0}
@@ -269,40 +269,42 @@ export function EventTypeListMobileCards({
                     on_row_click(item);
                   }
                 }}
-                className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:bg-slate-50/60"
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition hover:bg-slate-50/60"
               >
-                {on_toggle_select ? (
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    onClick={stop}
-                    onChange={() => on_toggle_select(item.id)}
-                    className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    aria-label={`Select ${item.title}`}
-                  />
-                ) : null}
+                <div className="flex items-center gap-2">
+                  {on_toggle_select ? (
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onClick={stop}
+                      onChange={() => on_toggle_select(item.id)}
+                      className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      aria-label={`Select ${item.title}`}
+                    />
+                  ) : null}
 
-                <div
-                  className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
-                    card_gradient(item.id)
-                  )}
-                >
-                  <CalendarDays className="h-4 w-4" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {item.title}
-                  </p>
-                  <span
+                  <div
                     className={cn(
-                      "mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-                      format_badge_class(format)
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+                      card_gradient(item.id)
                     )}
                   >
-                    {format_short_label(format)}
-                  </span>
+                    <CalendarDays className="h-4 w-4" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {item.title}
+                    </p>
+                    <span
+                      className={cn(
+                        "mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                        format_badge_class(format)
+                      )}
+                    >
+                      {format_short_label(format)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="hidden w-[120px] shrink-0 sm:block">
