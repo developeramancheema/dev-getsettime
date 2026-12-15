@@ -1174,7 +1174,7 @@ export default function TeamMembersPage() {
                   </p>
                 </div>
               ) : (
-                <div className="grid gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   {filteredTeamMembers.map((member) => {
                     const displayDeptIds = getSortedDepartmentIdsForDisplay(
                       member,
