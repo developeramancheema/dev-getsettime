@@ -5,7 +5,6 @@ import {
   LuEye as Eye,
   LuSquarePen as SquarePen,
   LuTrash2 as Trash2,
-  LuUserRound as UserRound,
   LuBriefcaseMedical as BriefcaseMedical,
 } from 'react-icons/lu';
 import {
@@ -97,23 +96,22 @@ export function BookingTableRow({
       aria-label={`View booking for ${displayBooking.name}`}
     >
       <td
-        className="text-sm px-6 py-5 align-middle border-b border-slate-100"
-        data-label="Select"
+        className="text-sm px-3 py-4 align-middle border-b border-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         <input
           type="checkbox"
           checked={selected}
           onChange={(e) => onSelectChange?.(e.target.checked)}
-          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
           aria-label={`Select booking for ${displayBooking.name}`}
         />
       </td>
 
-      <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Name">
+      <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
         <div className="flex items-center max-[1301px]:justify-end gap-3">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-50 text-indigo-600">
-            <UserRound className="h-4 w-4" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-200 text-xs font-bold uppercase text-indigo-600">
+            {(displayBooking.name || '').slice(0, 2)}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -121,7 +119,7 @@ export function BookingTableRow({
                 {capitalize_booking_display_label(displayBooking.name)}
               </span>
               {!displayBooking.is_viewed && (
-                <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-700">
                   New
                 </span>
               )}
@@ -137,8 +135,7 @@ export function BookingTableRow({
       </td>
 
       <td
-        className="text-sm px-6 py-5 align-middle border-b border-slate-100"
-        data-label="Date-Time"
+        className="text-sm px-3 py-4 align-middle border-b border-slate-100"
       >
         <div className="flex flex-col">
           <span className="whitespace-nowrap font-medium text-slate-800">
@@ -153,7 +150,7 @@ export function BookingTableRow({
         </div>
       </td>
 
-      <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Service Provider">
+      <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
         <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700">
           <BriefcaseMedical className="h-3.5 w-3.5" />
           {service_provider_display}
@@ -161,10 +158,9 @@ export function BookingTableRow({
       </td>
 
       <td
-        className="px-6 py-5 align-middle text-sm border-b border-slate-100"
-        data-label="Created At / Status"
+        className="px-3 py-4 align-middle text-sm border-b border-slate-100"
       >
-        <div className="flex gap-1 max-[1301px]:justify-end">
+        <div className="flex flex-wrap gap-1 max-[1301px]:justify-end">
           <span className="whitespace-nowrap font-medium text-slate-800">
             {displayBooking.created_at}
           </span>
@@ -174,8 +170,7 @@ export function BookingTableRow({
       </td>
 
       <td
-        className="px-6 py-5 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
-        data-label="Action"
+        className="px-3 py-4 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-end gap-2">

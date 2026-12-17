@@ -23,7 +23,7 @@ export const BOOKING_STEP_TITLES = {
   step3: 'Pick a date & time',
   step3Subtitle: 'Select when you\'d like to meet',
   step4: 'Your details',
-  step4Subtitle: 'Tell us how to reach you ✨',
+  step4Subtitle: 'Tell us how to reach you',
   step5: "You're all set! 🎉",
   step5Subtitle: 'See you soon 👋',
 } as const;

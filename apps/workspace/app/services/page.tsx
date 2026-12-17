@@ -8,26 +8,21 @@ import {
   LuChevronDown as ChevronDown,
   LuChevronRight as ChevronRight,
   LuClock3 as Clock3,
-  LuHeartPulse as HeartPulse,
   LuLayoutGrid as LayoutGrid,
   LuPlus as Plus,
   LuSearch as Search,
   LuBoxes as Boxes,
-  LuSparkles as Sparkles,
-  LuStethoscope as Stethoscope,
   LuUserRound as UserRound,
   LuUsers as Users,
   LuX as X,
   LuPencil as Pencil,
   LuTrash2 as Trash2,
   LuPower as Power,
-  LuSmile as Smile,
 } from "react-icons/lu";
 import { Pagination, usePagination } from "@app/ui";
 import { supabase } from "@/lib/supabaseClient";
 import { toast } from "@/src/components/ui/toast";
 import { ConfirmModal } from "@/src/components/ui/ConfirmModal";
-import { PortalActionsMenu } from "@/src/components/ui/PortalActionsMenu";
 import {
   ServiceDepartmentTabsSkeleton,
   ServicePaginationSkeleton,
@@ -117,22 +112,6 @@ function formatCurrency(
 ): string {
   if (value == null) return "—";
   return `${symbol}${value.toFixed(2)}`;
-}
-
-const SERVICE_CARD_ICONS = [
-  { Icon: Stethoscope, wrap: "bg-sky-50 text-sky-600" },
-  { Icon: Sparkles, wrap: "bg-indigo-50 text-indigo-600" },
-  { Icon: HeartPulse, wrap: "bg-orange-50 text-orange-600" },
-  { Icon: Smile, wrap: "bg-indigo-50 text-indigo-600" },
-  { Icon: Boxes, wrap: "bg-emerald-50 text-emerald-600" },
-] as const;
-
-function getServiceCardIcon(seed: string) {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash + seed.charCodeAt(i) * (i + 1)) % SERVICE_CARD_ICONS.length;
-  }
-  return SERVICE_CARD_ICONS[hash] ?? SERVICE_CARD_ICONS[0];
 }
 
 function eventTypeFormatLabel(value: unknown): string {
@@ -1171,29 +1150,29 @@ export default function ServicesPage() {
           </ScreenGate>
 
           {/* Services list - Desktop view */}
-          <ScreenGate minWidth={1024}>
+          <ScreenGate minWidth={1301}>
             <div className="overflow-hidden rounded-xl">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse">
                   <thead className="bg-slate-100">
                     <tr className="text-left text-sm text-slate-900">
-                      <th className="px-6 py-4 font-semibold">
+                      <th className="px-3 py-4 font-semibold">
                         Department
                       </th>
-                      <th className="px-6 py-4 font-semibold">
+                      <th className="px-3 py-4 font-semibold">
                         Service
                       </th>
-                      <th className="px-6 py-4 font-semibold">
+                      <th className="px-3 py-4 font-semibold">
                         Duration
                       </th>
-                      <th className="px-6 py-4 font-semibold">
+                      <th className="px-3 py-4 font-semibold">
                         Assigned Consultants
                       </th>
-                      <th className="px-6 py-4 font-semibold">
+                      <th className="px-3 py-4 font-semibold">
                         Status
                       </th>
                       {showRowActions ? (
-                        <th className="px-6 py-4 text-right font-semibold">
+                        <th className="px-3 py-4 text-right font-semibold">
                           Action
                         </th>
                       ) : null}
@@ -1240,10 +1219,10 @@ export default function ServicesPage() {
                                 canEditRow && "cursor-pointer"
                               )}
                             >
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Department">
+                              <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                 {serviceDepartment ? (
                                   <span className={classNames(
-                                      "inline-flex rounded-full bg-gradient-to-br px-2.5 py-1 text-sm font-medium text-white",
+                                      "inline-flex rounded-full bg-gradient-to-br px-3 py-2 text-sm font-medium text-white",
                                       get_department_gradient(serviceDepartment)
                                     )}
                                   >
@@ -1255,7 +1234,7 @@ export default function ServicesPage() {
                                   </span>
                                 )}
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Service">
+                              <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <p className="text-sm font-semibold text-slate-900">
                                     {service.name}
@@ -1274,15 +1253,15 @@ export default function ServicesPage() {
                                   ) : null}
                                 </div>
                                 {service.price != null && (
-                                  <p className="mt-0.5 text-sm text-slate-600">
+                                  <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
                                     {formatCurrency(service.price, currencySign)}
-                                  </p>
+                                  </span>
                                 )}
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Duration">
+                              <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                 {service.duration} min
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Assigned Consultants">
+                              <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                 {assigned.length === 0 ? (
                                   <span className="text-sm text-slate-400">
                                     Unassigned
@@ -1326,7 +1305,7 @@ export default function ServicesPage() {
                                   </div>
                                 )}
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Status">
+                              <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                                 <span
                                   className={classNames(
                                     "inline-flex rounded-full px-2.5 py-1 text-xs font-medium",
@@ -1338,8 +1317,7 @@ export default function ServicesPage() {
                               </td>
                               {showRowActions ? (
                                 <td
-                                  className="px-6 py-5 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
-                                  data-label="Action"
+                                  className="px-3 py-4 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"                                
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-end gap-2">
@@ -1348,51 +1326,49 @@ export default function ServicesPage() {
                                         View only
                                       </span>
                                     ) : (
-                                    <PortalActionsMenu
-                                      open={rowMenuId === service.id}
-                                      onToggle={() =>
-                                        setRowMenuId((prev) =>
-                                          prev === service.id ? null : service.id
-                                        )
-                                      }
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditService(service)}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-indigo-600 hover:bg-indigo-50 disabled:opacity-60"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                        Edit
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          handleToggleServiceStatus(service);
-                                        }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                                      >
-                                        <Power className="h-3.5 w-3.5" />
-                                        {service.status === "active"
-                                          ? "Set private"
-                                          : "Set public"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          setServiceToDelete(service);
-                                        }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                      </button>
-                                    </PortalActionsMenu>
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditService(service)}
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={busyAction}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            handleToggleServiceStatus(service);
+                                          }}
+                                          className={classNames(
+                                            "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
+                                            service.status === "active"
+                                              ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                          )}
+                                        >
+                                          <Power className="h-3.5 w-3.5" />
+                                          {service.status === "active"
+                                            ? "Set private"
+                                            : "Set public"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={busyAction}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            setServiceToDelete(service);
+                                          }}
+                                          className="flex items-center gap-2 px-3 py-2 text-left text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                          Delete
+                                        </button>
+                                      </>
                                     )}
                                   </div>
                                 </td>
@@ -1424,8 +1400,8 @@ export default function ServicesPage() {
             </div>
           </ScreenGate>
 
-          {/* Services list - Mobile view */}
-          <ScreenGate maxWidth={1023}>
+          {/* Services list - Mobile & Tablet view */}
+          <ScreenGate maxWidth={1300}>
             <div className="space-y-3">
               {isPageLoading ? (
                 Array.from({ length: 4 }).map((_, index) => (
@@ -1451,21 +1427,18 @@ export default function ServicesPage() {
                 paginatedServices.map((service) => {
                   const assigned = service.meta_data?.service_providers ?? [];
                   const deptName = getServiceDepartmentName(service);
-                  const { Icon, wrap } = getServiceCardIcon(service.id || service.name);
+                  const serviceDepartment = getServiceDepartment(service);
                   const visibleAvatars = assigned.slice(0, 2);
                   const overflowCount = Math.max(0, assigned.length - visibleAvatars.length);
-                  const statusLabel =
-                    service.status === "active"
-                      ? "Active"
-                      : serviceStatusLabel(service.status);
-                  const eventTypeFormat =
-                    eventTypeFormatByServiceId[service.id] ?? null;
                   const isReadOnly = serviceIsReadOnlyForViewer(service);
                   const canEditRow = showRowActions && !isReadOnly;
                   const isPersonal = serviceIsPersonalForViewer(service);
 
                   return (
-                    <div key={service.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)]">
+                    <div
+                      key={service.id}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4"
+                    >
                       <div
                         role={canEditRow ? "button" : undefined}
                         tabIndex={canEditRow ? 0 : undefined}
@@ -1481,211 +1454,177 @@ export default function ServicesPage() {
                           }
                         }}
                         className={classNames(
-                          "flex w-full items-start gap-3 text-left",
-                          canEditRow ? "cursor-pointer" : "cursor-default"
+                          "text-left",
+                          canEditRow && "cursor-pointer"
                         )}
                       >
-                        <div className="w-full flex justify-between">
-                          <div className="flex w-full justify-between gap-2">
-                            
-                            <div className="flex md:flex-row flex-col justify-between gap-1.5">
-                              <div className="flex gap-2">
-                                <div className={classNames( "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", wrap )}>
-                                  <Icon className="h-5 w-5" aria-hidden />
-                                  {/* <span className={classNames( "text-sm sm:text-md font-bold", wrap )}>{service.name.charAt(0).toUpperCase()}</span> */}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                    <p className="truncate text-sm font-bold text-slate-900">
-                                      {service.name}
-                                    </p>
-                                    {isLoggedInServiceProvider ? (
-                                      <span
-                                        className={classNames(
-                                          "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                                          isPersonal
-                                            ? "border border-violet-200 bg-violet-50 text-violet-700"
-                                            : "border border-amber-200 bg-amber-50 text-amber-700"
-                                        )}
-                                      >
-                                        {isPersonal ? "Personal" : "Owner"}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500">
-                                    <span className="inline-flex items-center gap-1">
-                                      <Clock3 className="h-3.5 w-3.5" aria-hidden />
-                                      {service.duration} min
-                                    </span>
-                                  </p>
-                                </div>
-                              </div>
-                              <ScreenGate maxWidth={639}>
-                                <div className="flex items-center flex-wrap gap-2 min-w-0">
-                                  <p className="text-sm text-slate-500">{deptName}</p>
-                                  {eventTypeFormat ? (
-                                    <>
-                                      <span className={classNames( "inline-flex rounded-md px-2.5 py-0.5 text-xs", wrap )}>{eventTypeFormat}</span>
-                                    </>
-                                  ) : null}
+                        <div className="flex items-start justify-between gap-3">
+                          {serviceDepartment ? (
+                            <span
+                              className={classNames(
+                                "truncate rounded-full bg-gradient-to-br px-3 py-1.5 text-xs font-medium text-white sm:text-sm",
+                                get_department_gradient(serviceDepartment)
+                              )}
+                            >
+                              {deptName}
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 sm:text-sm">
+                              {deptName}
+                            </span>
+                          )}
 
-                                  {assigned.length === 0 ? (
-                                    <p className="text-sm text-slate-400">Unassigned</p>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5 flex-row flex-wrap">
-                                      <div className="flex items-center">
-                                        {visibleAvatars.map((doctor, index) => (
-                                          <div
-                                            key={doctor.id}
-                                            className={classNames(
-                                              "relative rounded-full ring-2 ring-white",
-                                              index > 0 && "-ml-2"
-                                            )}
-                                            style={{ zIndex: visibleAvatars.length - index }}
-                                          >
-                                            <WorkspaceUserAvatar
-                                              name={doctor.name}
-                                              userId={doctor.id}
-                                              size="sm"
-                                            />
-                                          </div>
-                                        ))}
-                                        {overflowCount > 0 && (
-                                          <span className="relative -ml-2 flex h-7 w-7 items-center justify-center rounded-full bg-sky-50 text-sm font-semibold text-sky-700 ring-2 ring-white">
-                                            +{overflowCount}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-sm text-slate-500">
-                                        {assigned.length}{" "}
-                                        {assigned.length === 1 ? "provider" : "providers"}
-                                      </p>
-                                    </div>
+                          <span
+                            className={classNames(
+                              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+                              serviceStatusBadgeClass(service.status)
+                            )}
+                          >
+                            <span
+                              className={classNames(
+                                "h-1.5 w-1.5 rounded-full",
+                                service.status === "active"
+                                  ? "bg-emerald-500"
+                                  : service.status === "draft"
+                                    ? "bg-slate-400"
+                                    : "bg-amber-500"
+                              )}
+                              aria-hidden
+                            />
+                            {serviceStatusLabel(service.status)}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                              <p className="text-sm font-semibold text-slate-900">
+                                {service.name}
+                              </p>
+                              {isLoggedInServiceProvider ? (
+                                <span
+                                  className={classNames(
+                                    "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                    isPersonal
+                                      ? "border border-violet-200 bg-violet-50 text-violet-700"
+                                      : "border border-amber-200 bg-amber-50 text-amber-700"
                                   )}
-                                </div>
-                              </ScreenGate>
-                            </div>
-
-                            <ScreenGate minWidth={640}>
-                              <div className="min-w-0">
-                                <p className="text-sm text-slate-500">{deptName}</p>
-                                {eventTypeFormat ? (
-                                  <>
-                                    <span className={classNames( "inline-flex rounded-md mt-2 px-2.5 py-0.5 text-xs", wrap )}>{eventTypeFormat}</span>
-                                  </>
-                                ) : null}
-
-                                {assigned.length === 0 ? (
-                                  <p className="text-sm text-slate-400">Unassigned</p>
-                                ) : (
-                                  <div className="flex items-center gap-1.5 flex-row flex-wrap">
-                                    <div className="flex items-center">
-                                      {visibleAvatars.map((doctor, index) => (
-                                        <div
-                                          key={doctor.id}
-                                          className={classNames(
-                                            "relative rounded-full ring-2 ring-white",
-                                            index > 0 && "-ml-2"
-                                          )}
-                                          style={{ zIndex: visibleAvatars.length - index }}
-                                        >
-                                          <WorkspaceUserAvatar
-                                            name={doctor.name}
-                                            userId={doctor.id}
-                                            size="sm"
-                                          />
-                                        </div>
-                                      ))}
-                                      {overflowCount > 0 && (
-                                        <span className="relative -ml-2 flex h-7 w-7 items-center justify-center rounded-full bg-sky-50 text-sm font-semibold text-sky-700 ring-2 ring-white">
-                                          +{overflowCount}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-sm text-slate-500">
-                                      {assigned.length}{" "}
-                                      {assigned.length === 1 ? "provider" : "providers"}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                            </ScreenGate>
-
-
-                            <div className="flex shrink-0 items-start gap-2">
-                              <div className="flex items-center flex-col gap-1.5">
-                                <span className={classNames( "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold", serviceStatusBadgeClass(service.status) )}>{statusLabel}</span>
-                              
-                                <span className="text-sm font-bold text-slate-900">
+                                >
+                                  {isPersonal ? "Personal" : "Owner"}
+                                </span>
+                              ) : null}
+                              {service.price != null ? (
+                                <span className="hidden text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md sm:block">
                                   {formatCurrency(service.price, currencySign)}
                                 </span>
-                              </div>
-                              
-                              <div
-                                className="flex items-center gap-2"
-                                onClick={(e) => e.stopPropagation()}
-                                onKeyDown={(e) => e.stopPropagation()}
-                              >
-                                {canEditRow ? (
-                                  <PortalActionsMenu
-                                    open={rowMenuId === `mobile-${service.id}`}
-                                    onToggle={() =>
-                                      setRowMenuId((prev) =>
-                                        prev === `mobile-${service.id}`
-                                          ? null
-                                          : `mobile-${service.id}`
-                                      )
-                                    }
+                              ) : null}
+                            </div>
+                            {service.price != null ? (
+                              <span className="mt-0.5 text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md sm:hidden">
+                                {formatCurrency(service.price, currencySign)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 bg-slate-100/90 border border-slate-200/70">
+                            <Clock3 className="h-3.5 w-3.5" aria-hidden />
+                            {service.duration} min
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="my-3 border-t border-slate-100" />
+
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          {assigned.length === 0 ? (
+                            <span className="text-sm text-slate-400">Unassigned</span>
+                          ) : (
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <div className="flex shrink-0 items-center">
+                                {visibleAvatars.map((doctor, index) => (
+                                  <div
+                                    key={doctor.id}
+                                    className={classNames(
+                                      "relative rounded-full ring-2 ring-white",
+                                      index > 0 && "-ml-2"
+                                    )}
+                                    style={{ zIndex: visibleAvatars.length - index }}
                                   >
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      disabled={busyAction}
-                                      onClick={() => {
-                                        setRowMenuId(null);
-                                        openEditService(service);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5" />
-                                      Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      disabled={busyAction}
-                                      onClick={() => {
-                                        setRowMenuId(null);
-                                        handleToggleServiceStatus(service);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                                    >
-                                      <Power className="h-3.5 w-3.5" />
-                                      {service.status === "active"
-                                        ? "Set private"
-                                        : "Set public"}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      disabled={busyAction}
-                                      onClick={() => {
-                                        setRowMenuId(null);
-                                        setServiceToDelete(service);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Delete
-                                    </button>
-                                  </PortalActionsMenu>
+                                    <WorkspaceUserAvatar
+                                      name={doctor.name}
+                                      userId={doctor.id}
+                                      size="sm"
+                                    />
+                                  </div>
+                                ))}
+                                {overflowCount > 0 ? (
+                                  <span className="relative -ml-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 ring-2 ring-white">
+                                    +{overflowCount}
+                                  </span>
                                 ) : null}
                               </div>
-
+                              <p className="min-w-0 truncate text-sm text-slate-700">
+                                {assigned.map((doctor) => doctor.name).join(", ")}
+                              </p>
                             </div>
-
-                          </div>
+                          )}
                         </div>
+
+                        {isReadOnly ? (
+                          <span className="text-xs font-medium text-slate-400">
+                            View only
+                          </span>
+                        ) : showRowActions ? (
+                          <div
+                            className="relative z-10 flex w-full items-center gap-1 sm:w-auto sm:shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditService(service);
+                              }}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs text-indigo-700 transition hover:bg-indigo-100 cursor-pointer sm:flex-none sm:px-3"
+                            >
+                              <Pencil className="h-3.5 w-3.5 shrink-0" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRowMenuId(null);
+                                handleToggleServiceStatus(service);
+                              }}
+                              className={classNames(
+                                "inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-2 text-xs transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3",
+                                service.status === "active"
+                                  ? "border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100"
+                                  : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                              )}
+                            >
+                              <Power className="h-3.5 w-3.5 shrink-0" />
+                              {service.status === "active" ? "Set private" : "Set public"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRowMenuId(null);
+                                setServiceToDelete(service);
+                              }}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2 py-2 text-xs text-red-600 transition hover:bg-red-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:px-3"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              Delete
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                   );
@@ -1709,6 +1648,7 @@ export default function ServicesPage() {
               </div>
             </div>
           </ScreenGate>
+          
         </section>
       </div>
     </div>

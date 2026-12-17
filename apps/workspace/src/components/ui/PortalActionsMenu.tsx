@@ -105,14 +105,17 @@ export function PortalActionsMenu({
 
   return (
     <div
-      className="relative"
+      className="relative z-[99]"
       data-portal-actions-menu
       onMouseDown={stopMenuEvent}
     >
       <button
         ref={triggerRef}
         type="button"
-        onClick={onToggle}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
         className={classNames(
           "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50",
           triggerClassName
@@ -127,7 +130,7 @@ export function PortalActionsMenu({
             <div
               ref={menuRef}
               data-portal-actions-menu
-              className="fixed z-[50] w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+              className="fixed z-[100] w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
               style={{
                 top: menuPosition.top,
                 left: menuPosition.left,

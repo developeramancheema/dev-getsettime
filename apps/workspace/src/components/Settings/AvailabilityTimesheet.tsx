@@ -4,6 +4,7 @@ import { getWorkspaceSession } from '@/src/lib/auth_session';
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   LuClock as Clock,
+  LuCoffee as Coffee,
   LuPencil as Pencil,
   LuSquarePen as SquarePen,
   LuPlus as Plus,
@@ -1272,77 +1273,87 @@ const AvailabilityTimesheet = forwardRef<
             : "Set your regular weekly availability. Click on a day to edit its hours and breaks."}
         </p>
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-4 min-[1301px]:p-0">
+        <div className="rounded-xl bg-white">
           <div className="overflow-x-auto">
             {/* Mobile view */}
-            <ScreenGate maxWidth={1023}>
-              <div className="relative">
-                <div className="space-y-3">
-                  {DAYS.map((day) => {
-                    const schedule = schedules[day];
+            <ScreenGate maxWidth={639}>
+              <div className="relative space-y-3">
+                {DAYS.map((day) => {
+                  const schedule = schedules[day];
 
-                    return (
-                      <div
-                        key={day}
-                        className="grid grid-cols-[38px_38px_minmax(0,1fr)_30px] items-center gap-2"
-                      >
-                        {/* Day */}
-                        <span className="text-sm font-semibold text-slate-700">
-                          {DAY_NAMES[day].slice(0, 3)}
-                        </span>
-
-                        {/* Toggle */}
-                        <button
-                          type="button"
-                          aria-label={`Toggle ${DAY_NAMES[day]}`}
-                          aria-pressed={schedule.enabled}
-                          disabled={readOnly || isSaving || savingDay !== null}
-                          onClick={() => void handleMobileToggleDayEnabled(day, schedule.enabled)}
-                          className={classNames(
-                            "relative h-[20px] w-[32px] rounded-full transition-colors duration-200",
-                            schedule.enabled
-                              ? "bg-indigo-600"
-                              : "bg-slate-300",
-                            (readOnly || isSaving || savingDay !== null) &&
-                              "cursor-not-allowed opacity-50"
-                          )}
-                        >
-                          <span
-                            className={classNames(
-                              "absolute top-[2px] right-0 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 transition",
-                              schedule.enabled
-                                ? "left-[15px]"
-                                : "left-0.5"
-                            )}
-                          />
-                        </button>
-
-                        {/* Working hours */}
-                        <button
-                          type="button"
-                          disabled={readOnly}
-                          onClick={() => {
-                            if (!readOnly) {
-                              openDayPanel(day);
+                  return (
+                    <div
+                      key={day}
+                      className="rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-sm"
+                    >
+                      {/* Header: day + toggle + edit */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="text-sm font-semibold text-slate-900">
+                            {DAY_NAMES[day]}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Toggle ${DAY_NAMES[day]}`}
+                            aria-pressed={schedule.enabled}
+                            disabled={
+                              readOnly || isSaving || savingDay !== null
                             }
-                          }}
-                          className={classNames(
-                            "flex h-[42px] min-w-0 items-center justify-center rounded-lg border bg-white px-2",
-                            "border-slate-200 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
-                            !readOnly &&
-                              "transition hover:border-indigo-200 hover:bg-indigo-50/30"
-                          )}
-                        >
+                            onClick={() =>
+                              void handleMobileToggleDayEnabled(
+                                day,
+                                schedule.enabled
+                              )
+                            }
+                            className={classNames(
+                              "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
+                              schedule.enabled
+                                ? "bg-indigo-600"
+                                : "bg-slate-300",
+                              (readOnly ||
+                                isSaving ||
+                                savingDay !== null) &&
+                                "cursor-not-allowed opacity-50"
+                            )}
+                          >
+                            <span
+                              className={classNames(
+                                "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all duration-200",
+                                schedule.enabled
+                                  ? "left-[18px]"
+                                  : "left-0.5"
+                              )}
+                            />
+                          </button>
+                        </div>
+
+                        {!readOnly ? (
+                          <button
+                            type="button"
+                            onClick={() => openDayPanel(day)}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
+                          >
+                            <SquarePen className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {/* Body */}
+                      <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            Working Hours
+                          </div>
                           {schedule.enabled ? (
-                            <span className="truncate text-[13px] font-medium text-slate-700">
+                            <span className="text-right text-sm font-semibold text-slate-800">
                               {formatTimeForDisplayInZones(
                                 schedule.startTime,
                                 sourceTimezone,
                                 displayTimezone
                               )}
-
-                              <span className="mx-2 text-slate-400">–</span>
-
+                              <span className="mx-1 text-slate-400">–</span>
                               {formatTimeForDisplayInZones(
                                 schedule.endTime,
                                 sourceTimezone,
@@ -1350,110 +1361,97 @@ const AvailabilityTimesheet = forwardRef<
                               )}
                             </span>
                           ) : (
-                            <span className="text-[13px] font-medium text-slate-400">
+                            <span className="text-sm text-slate-400">
                               Unavailable
                             </span>
                           )}
-                        </button>
+                        </div>
 
-                        {/* Plus */}
-                        {!readOnly ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              openDayPanel(day);
-                            }}
-                            aria-label={`Edit ${DAY_NAMES[day]}`}
-                            className="flex h-[34px] w-[30px] items-center justify-center rounded-md text-indigo-600 transition hover:bg-indigo-50"
-                          >
-                            <Plus
-                              strokeWidth={2.5}
-                              className="h-[16px] w-[16px]"
-                            />
-                          </button>
-                        ) : (
-                          <div className="w-[30px]" />
-                        )}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                            <Coffee className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            Breaks
+                          </div>
+                          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+                            {schedule.enabled && schedule.breaks.length > 0 ? (
+                              schedule.breaks.map((b) => (
+                                <span
+                                  key={b.id}
+                                  className="inline-flex rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"
+                                >
+                                  {formatBreakRangeInZones(
+                                    b.start,
+                                    b.end,
+                                    sourceTimezone,
+                                    displayTimezone
+                                  )}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-sm text-slate-400">
+                                {schedule.enabled ? "No breaks" : "—"}
+                              </span>
+                            )}
+
+                            {schedule.enabled && !readOnly ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openDayPanel(day);
+                                  addBreak(day);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2 py-0.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
+                                aria-label={`Add break on ${DAY_NAMES[day]}`}
+                              >
+                                <Plus className="h-3 w-3" />
+                                Add
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-
-                {/* Timezone */}
-                {/* <button
-                  type="button"
-                  className="
-                    mt-5 flex w-full items-center gap-3
-                    rounded-xl border border-indigo-200
-                    bg-indigo-50/20
-                    px-3 py-3.5 text-left
-                    transition hover:bg-indigo-50/50
-                  "
-                >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-clock"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                  </span>
-
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] font-medium text-slate-600">
-                      Timezone
-                    </span>
-
-                    <span className="mt-0.5 block text-sm font-semibold text-slate-700">
-                      {displayTimezone}
-                    </span>
-                  </span>
-
-                  <ChevronRight
-                    strokeWidth={2.5}
-                    className="h-[17px] w-[17px] shrink-0 text-slate-600"
-                  />
-                </button> */}
+                    </div>
+                  );
+                })}
               </div>
             </ScreenGate>
 
-            {/* Desktop view */}
-            <ScreenGate minWidth={1024}>
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-500">
-                  <tr className="text-left text-sm text-slate-900">
-                    <th className="px-6 py-4 font-semibold">Day</th>
-                    <th className="px-6 py-4 font-semibold">Status</th>
-                    <th className="px-6 py-4 font-semibold">Working Hours</th>
-                    <th className="px-6 py-4 font-semibold">Breaks</th>
-                    {!readOnly ? (
-                      <th className="px-6 py-4 font-semibold text-right">Action</th>
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+            {/* Tablet view */}
+            <ScreenGate minWidth={640} maxWidth={1300}>
+              <div className="relative overflow-hidden rounded-xl border border-slate-200">
+                <div
+                  className={classNames(
+                    "grid gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800",
+                    readOnly
+                      ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]"
+                      : "grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_auto]"
+                  )}
+                >
+                  <div>Day &amp; Status</div>
+                  <div>Working Hours &amp; Breaks</div>
+                  {!readOnly ? <div className="text-right">Action</div> : null}
+                </div>
+
+                <div className="divide-y divide-slate-100">
                   {DAYS.map((day) => {
                     const schedule = schedules[day];
                     const isEditing = editingDay === day;
+
                     return (
-                      <tr
+                      <div
                         key={day}
                         className={classNames(
-                          "transition-colors",
-                          isEditing ? "bg-indigo-50/40" : "hover:bg-slate-50"
+                          "grid items-center gap-3 px-4 py-4 transition-colors",
+                          readOnly
+                            ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]"
+                            : "grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_auto]",
+                          isEditing ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
                         )}
                       >
-                        <td className="px-6 py-4" data-label="Day">
-                          {readOnly ? (
-                            <span className="text-sm font-semibold text-slate-900">
-                              {DAY_NAMES[day]}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => openDayPanel(day)}
-                              className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600"
-                            >
-                              {DAY_NAMES[day]}
-                            </button>
-                          )}
-                        </td>
-                        <td className="px-6 py-4" data-label="Status">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900">
+                            {DAY_NAMES[day]}
+                          </span>
                           <span
                             className={classNames(
                               "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
@@ -1464,80 +1462,222 @@ const AvailabilityTimesheet = forwardRef<
                           >
                             {schedule.enabled ? "On" : "Off"}
                           </span>
-                        </td>
-                        <td className="px-6 py-4" data-label="Working Hours">
-                          {schedule.enabled
-                            ? `${formatTimeForDisplayInZones(schedule.startTime, sourceTimezone, displayTimezone)} – ${formatTimeForDisplayInZones(schedule.endTime, sourceTimezone, displayTimezone)}`
-                            : "—"}
-                        </td>
-                        <td className="px-6 py-4" data-label="Breaks">
-                          {schedule.enabled && schedule.breaks.length > 0 ? (
-                            <div className="flex items-center max-[1301px]:justify-end gap-2.5">
-                              {schedule.breaks.map((b) => (
-                                <span
-                                  key={b.id}
-                                  className="inline-flex rounded-md bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600"
-                                >
-                                  {formatBreakRangeInZones(
-                                    b.start,
-                                    b.end,
+                        </div>
+
+                        <div className="min-w-0">
+                          {schedule.enabled ? (
+                            <div className="space-y-1.5">
+                              <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                                <Clock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                <span>
+                                  {formatTimeForDisplayInZones(
+                                    schedule.startTime,
+                                    sourceTimezone,
+                                    displayTimezone
+                                  )}
+                                  <span className="mx-1.5 text-slate-400">–</span>
+                                  {formatTimeForDisplayInZones(
+                                    schedule.endTime,
                                     sourceTimezone,
                                     displayTimezone
                                   )}
                                 </span>
-                              ))}
-                              {!readOnly ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    openDayPanel(day);
-                                    addBreak(day);
-                                  }}
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition hover:bg-white hover:text-indigo-600"
-                                  aria-label={`Add break on ${DAY_NAMES[day]}`}
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </button>
-                              ) : null}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <div className="inline-flex min-w-0 items-center gap-1.5 text-sm text-slate-400">
+                                  <Coffee className="h-3.5 w-3.5 shrink-0" />
+                                  {schedule.breaks.length > 0 ? (
+                                    <span className="flex flex-wrap items-center gap-1.5">
+                                      {schedule.breaks.map((b) => (
+                                        <span
+                                          key={b.id}
+                                          className="inline-flex rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"
+                                        >
+                                          {formatBreakRangeInZones(
+                                            b.start,
+                                            b.end,
+                                            sourceTimezone,
+                                            displayTimezone
+                                          )}
+                                        </span>
+                                      ))}
+                                    </span>
+                                  ) : (
+                                    <span>No breaks</span>
+                                  )}
+                                </div>
+
+                                {!readOnly ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      openDayPanel(day);
+                                      addBreak(day);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                                    aria-label={`Add break on ${DAY_NAMES[day]}`}
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    Add break
+                                  </button>
+                                ) : null}
+                              </div>
                             </div>
                           ) : (
-                            <div className="flex items-center max-[1301px]:justify-end gap-2.5">
-                              <span className="text-sm text-slate-400">
-                                {schedule.enabled ? "No breaks" : "—"}
-                              </span>
-                              {schedule.enabled && !readOnly ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    openDayPanel(day);
-                                    addBreak(day);
-                                  }}
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition hover:bg-white hover:text-indigo-600"
-                                  aria-label={`Add break on ${DAY_NAMES[day]}`}
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </button>
-                              ) : null}
-                            </div>
+                            <span className="text-sm text-slate-400">
+                              Unavailable all day
+                            </span>
                           )}
-                        </td>
+                        </div>
+
                         {!readOnly ? (
-                          <td className="px-6 py-4 text-right" data-label="Action">
+                          <div className="flex justify-end">
                             <button
                               type="button"
                               onClick={() => openDayPanel(day)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
                             >
                               <SquarePen className="h-4 w-4" />
                               Edit
                             </button>
-                          </td>
+                          </div>
                         ) : null}
-                      </tr>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              </div>
+            </ScreenGate>
+
+            {/* Desktop view */}
+            <ScreenGate minWidth={1301}>
+              <div className="rounded-xl border border-slate-200 overflow-hidden">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                  <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-500">
+                    <tr className="text-left text-sm text-slate-900">
+                      <th className="px-3 py-4 font-semibold">Day</th>
+                      <th className="px-3 py-4 font-semibold">Status</th>
+                      <th className="px-3 py-4 font-semibold">Working Hours</th>
+                      <th className="px-3 py-4 font-semibold">Breaks</th>
+                      {!readOnly ? (
+                        <th className="px-3 py-4 font-semibold text-right">Action</th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {DAYS.map((day) => {
+                      const schedule = schedules[day];
+                      const isEditing = editingDay === day;
+                      return (
+                        <tr
+                          key={day}
+                          className={classNames(
+                            "transition-colors",
+                            isEditing ? "bg-indigo-50/40" : "hover:bg-slate-50"
+                          )}
+                        >
+                          <td className="px-3 py-4">
+                            {readOnly ? (
+                              <span className="text-sm font-semibold text-slate-900">
+                                {DAY_NAMES[day]}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openDayPanel(day)}
+                                className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600"
+                              >
+                                {DAY_NAMES[day]}
+                              </button>
+                            )}
+                          </td>
+                          <td className="px-3 py-4">
+                            <span
+                              className={classNames(
+                                "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                                schedule.enabled
+                                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                  : "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
+                              )}
+                            >
+                              {schedule.enabled ? "On" : "Off"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-4">
+                            {schedule.enabled
+                              ? `${formatTimeForDisplayInZones(schedule.startTime, sourceTimezone, displayTimezone)} – ${formatTimeForDisplayInZones(schedule.endTime, sourceTimezone, displayTimezone)}`
+                              : "—"}
+                          </td>
+                          <td className="px-3 py-4">
+                            {schedule.enabled && schedule.breaks.length > 0 ? (
+                              <div className="flex items-center max-[1301px]:justify-end gap-2.5">
+                                {schedule.breaks.map((b) => (
+                                  <span
+                                    key={b.id}
+                                    className="inline-flex rounded-md bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600"
+                                  >
+                                    {formatBreakRangeInZones(
+                                      b.start,
+                                      b.end,
+                                      sourceTimezone,
+                                      displayTimezone
+                                    )}
+                                  </span>
+                                ))}
+                                {!readOnly ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      openDayPanel(day);
+                                      addBreak(day);
+                                    }}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition hover:bg-white hover:text-indigo-600"
+                                    aria-label={`Add break on ${DAY_NAMES[day]}`}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <div className="flex items-center max-[1301px]:justify-end gap-2.5">
+                                <span className="text-sm text-slate-400">
+                                  {schedule.enabled ? "No breaks" : "—"}
+                                </span>
+                                {schedule.enabled && !readOnly ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      openDayPanel(day);
+                                      addBreak(day);
+                                    }}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition hover:bg-white hover:text-indigo-600"
+                                    aria-label={`Add break on ${DAY_NAMES[day]}`}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : null}
+                              </div>
+                            )}
+                          </td>
+                          {!readOnly ? (
+                            <td className="px-3 py-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openDayPanel(day)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                              >
+                                <SquarePen className="h-4 w-4" />
+                                Edit
+                              </button>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </ScreenGate>
 
           </div>

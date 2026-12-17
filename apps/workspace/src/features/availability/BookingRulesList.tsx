@@ -62,16 +62,18 @@ function RuleCategoryCard({
   readOnly?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start sm:gap-5 sm:p-5">
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start sm:gap-5">
       <div className="flex min-w-0 flex-1 items-center sm:items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          {icon}
-        </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1">
-            <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-              <span>{number}.</span> {title}
-            </h3>
+          <div className="flex items-center justify-between gap-1 border-b border-slate-100 pb-2">
+            <div className="flex items-center gap-1">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                {icon}
+              </span>
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                <span>{number}.</span> {title}
+              </h3>
+            </div>
             {!readOnly && onEdit ? (
               <button
                 type="button"
@@ -85,7 +87,7 @@ function RuleCategoryCard({
           </div>
 
           <ScreenGate minWidth={640}>
-          <dl className="mt-3 grid grid-cols-1 min-[400px]:grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 lg:grid-cols-4">
+          <dl className="mt-3 grid grid-cols-1 min-[400px]:grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4 lg:grid-cols-4">
             {children}
           </dl>
           </ScreenGate>
@@ -125,7 +127,7 @@ export function BookingRulesList({
 }: BookingRulesListProps) {
   return (
     <div className="space-y-5 mt-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex gap-3 flex-row flex-wrap sm:items-start sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900">
             Booking Rules
@@ -149,7 +151,7 @@ export function BookingRulesList({
       <div className="space-y-3">
         <RuleCategoryCard
           number={1}
-          icon={<Clock className="h-5 w-5" />}
+          icon={<Clock className="h-4 w-4" />}
           title="Global Slot Defaults"
           readOnly={readOnly}
           onEdit={() => onEdit({ kind: "slot_defaults" })}
@@ -174,7 +176,7 @@ export function BookingRulesList({
 
         <RuleCategoryCard
           number={2}
-          icon={<Calendar className="h-5 w-5" />}
+          icon={<Calendar className="h-4 w-4" />}
           title="Advance Booking"
           readOnly={readOnly}
           onEdit={() => onEdit({ kind: "advance_booking" })}
@@ -195,7 +197,7 @@ export function BookingRulesList({
 
         <RuleCategoryCard
           number={3}
-          icon={<Users className="h-5 w-5" />}
+          icon={<Users className="h-4 w-4" />}
           title="Limits & Capacity"
           readOnly={readOnly}
           onEdit={() => onEdit({ kind: "limits" })}
@@ -219,7 +221,7 @@ export function BookingRulesList({
 
         <RuleCategoryCard
           number={4}
-          icon={<User className="h-5 w-5" />}
+          icon={<User className="h-4 w-4" />}
           title="Customer Actions"
           readOnly={readOnly}
           onEdit={() => onEdit({ kind: "customer_actions" })}
@@ -248,8 +250,8 @@ export function BookingRulesList({
 
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-start gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <Sliders className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <Sliders className="h-4 w-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 sm:text-base">
@@ -263,8 +265,8 @@ export function BookingRulesList({
 
           <div className="overflow-x-auto p-4 min-[1301px]:p-0">
             {/* Mobile view */}
-            <ScreenGate maxWidth={1023}>
-            <div className="space-y-3">
+            <ScreenGate maxWidth={639}>
+              <div className="space-y-3">
                 {loadingEventTypes ? (
                   <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500">
                     Loading event types…
@@ -279,7 +281,6 @@ export function BookingRulesList({
                       EVENT_TYPE_OVERRIDE_BADGE_CLASSES[
                         index % EVENT_TYPE_OVERRIDE_BADGE_CLASSES.length
                       ];
-
                     const before = row.buffer_before ?? 0;
                     const after = row.buffer_after ?? 0;
 
@@ -288,73 +289,10 @@ export function BookingRulesList({
                         key={row.id}
                         className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                       >
-                        {/* Card Header */}
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium uppercase tracking-wide text-slate-500">
-                              Event Type
-                            </p>
-
-                            <h3 className="mt-1 truncate text-sm font-semibold text-slate-900">
-                              {row.title}
-                            </h3>
-                          </div>
-                          
-                          {/* desktop */}
-                          <ScreenGate minWidth={640}>
-                            <div>
-                              <div className="text-left">
-                                <p className="mt-1 text-sm text-slate-600">Before / After</p>
-                                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}>
-                                  {before} / {after} min
-                                </span>
-                              </div>
-
-                              <span className="text-sm font-medium text-slate-700">
-                                {format_duration_minutes(
-                                  row.min_booking_notice_minutes
-                                )}
-                              </span>
-
-                            </div>
-                          </ScreenGate>
-
-                          <span
-                            className={`shrink-0 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
-                          >
-                            {format_duration_minutes(row.duration_minutes ?? 0)}
-                          </span>
-                        </div>
-                        
-                        {/* Mobile */}
-                        <ScreenGate maxWidth={639}>
-                          <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                            {/* Buffer */}
-                            <div className="flex items-center justify-between gap-4">
-                              <span className="text-sm font-medium text-slate-500">Before / After</span>
-
-                              <div className="text-right">
-                                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}>
-                                  {before} / {after} min
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Minimum Notice */}
-                            <div className="flex items-center justify-between gap-4">
-                              <span className="text-sm font-medium text-slate-500">Minimum Notice</span>
-
-                              <span className="text-sm font-medium text-slate-700">
-                                {format_duration_minutes(
-                                  row.min_booking_notice_minutes
-                                )}
-                              </span>
-                            </div>
-                          </div>
-                        </ScreenGate>
-
-                        {/* Action */}
-                        <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+                          <h3 className="min-w-0 truncate text-sm font-semibold text-slate-900">
+                            {row.title}
+                          </h3>
                           {!readOnly ? (
                             <button
                               type="button"
@@ -370,16 +308,52 @@ export function BookingRulesList({
                                     row.min_booking_notice_minutes,
                                 })
                               }
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
                             >
                               <SquarePen className="h-4 w-4" />
                               Edit
                             </button>
                           ) : (
-                            <div className="text-center text-xs text-slate-400">
+                            <div className="shrink-0 text-xs text-slate-400">
                               View only
                             </div>
                           )}
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                          <div>
+                            <p className="text-xs font-medium text-slate-500">
+                              Duration
+                            </p>
+                            <span
+                              className={`mt-1.5 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
+                            >
+                              {format_duration_minutes(
+                                row.duration_minutes ?? 0
+                              )}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-slate-500">
+                              Buffer (Before / After)
+                            </p>
+                            <span
+                              className={`mt-1.5 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
+                            >
+                              {before} / {after} min
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <span className="text-sm text-slate-500">
+                            Minimum Notice
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {format_duration_minutes(
+                              row.min_booking_notice_minutes
+                            )}
+                          </span>
                         </div>
                       </div>
                     );
@@ -388,8 +362,93 @@ export function BookingRulesList({
               </div>
             </ScreenGate>
 
+            {/* Tablet view */}
+            <ScreenGate minWidth={640} maxWidth={1300}>
+              <div className="-m-4 divide-y divide-slate-100">
+                {loadingEventTypes ? (
+                  <div className="px-4 py-8 text-center text-sm text-slate-500">
+                    Loading event types…
+                  </div>
+                ) : eventTypes.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-sm text-slate-500">
+                    No event types yet. Create one to add overrides.
+                  </div>
+                ) : (
+                  eventTypes.map((row, index) => {
+                    const badge =
+                      EVENT_TYPE_OVERRIDE_BADGE_CLASSES[
+                        index % EVENT_TYPE_OVERRIDE_BADGE_CLASSES.length
+                      ];
+                    const before = row.buffer_before ?? 0;
+                    const after = row.buffer_after ?? 0;
+
+                    return (
+                      <div
+                        key={row.id}
+                        className="flex items-start justify-between gap-3 px-4 py-4"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-sm font-semibold text-slate-900">
+                            {row.title}
+                          </h3>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
+                            >
+                              Duration:{" "}
+                              {format_duration_minutes(
+                                row.duration_minutes ?? 0
+                              )}
+                            </span>
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
+                            >
+                              Buffer: {before} / {after} min
+                            </span>
+                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+                              Notice:{" "}
+                              {format_duration_minutes(
+                                row.min_booking_notice_minutes
+                              )}
+                            </span>
+                          </div>
+                        </div>
+
+                        {!readOnly ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onEdit({
+                                kind: "event_type",
+                                event_type_id: row.id,
+                                title: row.title,
+                                duration_minutes: row.duration_minutes,
+                                buffer_before: row.buffer_before,
+                                buffer_after: row.buffer_after,
+                                min_booking_notice_minutes:
+                                  row.min_booking_notice_minutes,
+                              })
+                            }
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                          >
+                            <SquarePen className="h-4 w-4" />
+                            Edit
+                          </button>
+                        ) : (
+                          <div className="shrink-0 text-xs text-slate-400">
+                            View only
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </ScreenGate>
+
             {/* Desktop view */}
-            <ScreenGate minWidth={1024}>
+            <ScreenGate minWidth={1301}>
               <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
                 <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-500">
                   <tr className="text-left text-sm text-slate-900">
@@ -429,27 +488,27 @@ export function BookingRulesList({
                       const after = row.buffer_after ?? 0;
                       return (
                         <tr key={row.id} className="transition-colors hover:bg-slate-50">
-                          <td className="px-6 py-4 font-semibold text-slate-900 sm:px-5 border-b border-slate-100" data-label="Event Type">
+                          <td className="px-6 py-4 font-semibold text-slate-900 sm:px-5 border-b border-slate-100">
                             {row.title}
                           </td>
-                          <td className="px-6 py-4 sm:px-5 border-b border-slate-100" data-label="Duration">
+                          <td className="px-6 py-4 sm:px-5 border-b border-slate-100">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
                             >
                               {format_duration_minutes(row.duration_minutes ?? 0)}
                             </span>
                           </td>
-                          <td className="px-6 py-4 sm:px-5 border-b border-slate-100" data-label="Buffer (Before / After)">
+                          <td className="px-6 py-4 sm:px-5 border-b border-slate-100">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badge}`}
                             >
                               {before} / {after} min
                             </span>
                           </td>
-                          <td className="px-6 py-4 text-slate-700 sm:px-5 border-b border-slate-100" data-label="Minimum Notice">
+                          <td className="px-6 py-4 text-slate-700 sm:px-5 border-b border-slate-100">
                             {format_duration_minutes(row.min_booking_notice_minutes)}
                           </td>
-                          <td className="px-6 py-4 text-right sm:px-5 border-b border-slate-100" data-label="Action">
+                          <td className="px-6 py-4 text-right sm:px-5 border-b border-slate-100">
                             {!readOnly ? (
                               <button
                                 type="button"

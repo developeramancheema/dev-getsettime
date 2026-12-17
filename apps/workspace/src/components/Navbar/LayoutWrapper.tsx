@@ -141,10 +141,10 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
           <Sidebar />
         </ScreenGate>
 
-        <div className="flex-1 flex flex-col w-full min-w-0 min-h-0 ml-0 lg:ml-64 transition-all duration-300">
+        <div className="flex flex-col w-full ml-0 lg:ml-64 transition-all duration-300">
           <Topbar toggleSidebar={toggleSidebar} isSidebarOpen={isSidebarOpen} />
-          <main className="relative w-full overflow-x-hidden lg:pb-0">
-            <div className={`overflow-y-auto p-4 lg:p-8 ${isMobileMenuOpen ? "hidden lg:flex" : ""}`}>
+          <main className="relative w-full overflow-x-hidden lg:pb-0 h-full">
+            <div className={`overflow-y-auto p-4 lg:p-8 ${isMobileMenuOpen ? "hidden lg:flex" : ""} h-full`}>
               <div className="w-full max-w-full pb-[68px] lg:pb-0">
                 <SubscriptionBanners />
                 {children}

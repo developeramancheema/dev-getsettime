@@ -82,7 +82,7 @@ export function EventTypeFilters({
 
   return (
     <div className="w-full min-w-0">
-      <div className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex w-full min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div
           className="flex flex-wrap items-center gap-1 border-b border-transparent lg:border-0"
           role="tablist"

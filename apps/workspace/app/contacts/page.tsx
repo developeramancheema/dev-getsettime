@@ -10,15 +10,16 @@ import {
 } from "react";
 
 import {
+  LuCalendar,
   LuChevronDown,
   LuChevronUp,
+  LuCopy,
   LuFilter,
   LuRefreshCw,
   LuSearch,
   LuSlidersHorizontal,
+  LuTag,
 } from "react-icons/lu";
-
-import { LuEllipsis } from "react-icons/lu";
 
 import type { Contact, FormContact } from "@/src/types/contact";
 
@@ -774,242 +775,272 @@ export default function ContactsCreative() {
               </div>
             ) : (
               <>
-                <ScreenGate maxWidth={1023}>
-                {/* Mobile view */}
+                <ScreenGate maxWidth={1300}>
+                {/* Mobile and tablet view */}
                 <div className="block space-y-3">
                   {filtered_contacts.map((contact) => {
                     const status = get_contact_status(contact);
+                    const location = location_label(contact);
+                    const locationMissing = location === "—";
+                    const lastBooking = get_last_booking_label(contact);
+                    const copyText = (value: string, label: string) => {
+                      void navigator.clipboard.writeText(value).then(
+                        () => toast.success(`${label} copied`),
+                        () => toast.error(`Could not copy ${label.toLowerCase()}`)
+                      );
+                    };
+                    const statusClass =
+                      status === "active"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-red-200 bg-red-50 text-red-700";
+                    const statusDotClass =
+                      status === "active" ? "bg-emerald-500" : "bg-red-500";
 
                     return (
                       <div
-                        key={contact.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => handle_edit_contact(contact)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handle_edit_contact(contact);
-                          }
-                        }}
-                        className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md"
+                        key={contact.id}                                                
+                        className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition hover:border-slate-300 sm:p-4"
                       >
-                        {/* Header */}
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3">
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-500 text-sm font-black text-white">
-                              {get_initials(contact.name ?? "")}
+                            <div className="relative shrink-0">
+                              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500 text-sm font-semibold text-white">
+                                {get_initials(contact.name ?? "")}
+                              </div>
+                              <span
+                                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                                  status === "active" ? "bg-emerald-500" : "bg-red-500"
+                                }`}
+                                aria-hidden
+                              />
                             </div>
 
-                            <div className="flex flex-col gap-1 min-w-0">
-                              <div className="truncate text-sm font-bold text-slate-950">
-                                {contact.name || "—"}
+                            <div className="min-w-0 pt-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="truncate text-sm font-bold text-slate-900">
+                                  {contact.name || "—"}
+                                </p>
+                                <span
+                                  className={`hidden shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium capitalize sm:inline-flex ${statusClass}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`}
+                                    aria-hidden
+                                  />
+                                  {status}
+                                </span>
+                                <span className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500 sm:inline-flex">
+                                  Customer / Lead
+                                </span>
                               </div>
-
-                              <span className="min-w-0 truncate text-sm text-slate-400">
-                                {contact.email || "—"}
-                              </span>
-
-                              <div className="w-fit inline-flex rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">
+                              <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500 sm:hidden">
                                 Customer / Lead
-                              </div>
-
+                              </span>
                             </div>
                           </div>
 
-                          <ScreenGate minWidth={500}>
-                            <div className="flex flex-col items-center justify-between gap-2">
-                              <span className="text-sm font-semibold text-slate-600">
-                                Source
-                              </span>
-
-                              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600">
-                                {get_contact_source(contact)}
-                              </span>
-                            </div>
-                          </ScreenGate>
-
                           <div
-                            className="flex flex-col justify-end items-end gap-1"
+                            className="flex shrink-0 items-center gap-2"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
                           >
-                            {/* Status */}
                             <span
-                              className={`shrink-0 rounded-xl px-3 py-1 text-xs font-bold capitalize border ${
-                                status === "active"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : "bg-red-50 text-red-700 border-red-200"
-                              }`}
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium capitalize sm:hidden ${statusClass}`}
                             >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`}
+                                aria-hidden
+                              />
                               {status}
                             </span>
-
-                            {/* Actions */}
-                            <div className="relative">
+                            <div className="hidden items-center gap-2 sm:flex">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setOpenActionsId(
-                                    openActionsId === contact.id
-                                      ? null
-                                      : contact.id
-                                  )
-                                }
-                                className="inline-flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-lg sm:rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50"
-                                aria-label="More actions"
-                                aria-expanded={openActionsId === contact.id}
+                                onClick={() => set_view_contact(contact)}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
                               >
-                                <LuEllipsis className="h-4 w-4" aria-hidden />
+                                <Icon name="eye" className="h-3.5 w-3.5" />
+                                View
                               </button>
-                              {openActionsId === contact.id && (
-                                <div className="absolute right-0 top-full z-50 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl" role="menu">
-                                  <IconButton
-                                    label="View"
-                                    onClick={() => {
-                                      set_view_contact(contact);
+                              <button
+                                type="button"
+                                onClick={() => handle_edit_contact(contact)}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                              >
+                                <Icon name="pencil" className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handle_delete_click(contact.id)}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100"
+                              >
+                                <Icon name="trash" className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          className="mt-3 flex items-center justify-between gap-2"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <span className="flex min-w-0 items-center gap-2 text-sm text-slate-500">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                              <Icon name="mail" className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="truncate">{contact.email || "—"}</span>
+                          </span>
+                          {contact.email ? (
+                            <button
+                              type="button"
+                              aria-label="Copy email"
+                              onClick={() => copyText(contact.email ?? "", "Email")}
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-50 hover:text-slate-600"
+                            >
+                              <LuCopy className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+
+                        <div className="my-3 border-t border-slate-100" />
+
+                        <div className="grid min-[450px]:grid-cols-2 gap-x-4 gap-y-3">
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                              <Icon name="phone" className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Phone
+                              </p>
+                              <p className="mt-0.5 flex items-center gap-1 text-sm font-medium text-slate-800">
+                                <span className="truncate">{contact.phone || "—"}</span>
+                                {contact.phone ? (
+                                  <button
+                                    type="button"
+                                    aria-label="Copy phone"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      copyText(contact.phone ?? "", "Phone");
                                     }}
-                                    icon={<Icon name="eye" className="h-4 w-4" />}
-                                    colorClass="w-full text-emerald-600 hover:bg-emerald-50"
-                                    title="View"
-                                  />
-
-                                  <IconButton
-                                    label="Edit"
-                                    onClick={() => handle_edit_contact(contact)}
-                                    icon={<Icon name="pencil" className="h-4 w-4" />}
-                                    colorClass="w-full text-indigo-600 hover:bg-indigo-50"
-                                    title="Edit"
-                                  />
-                                  
-                                  <IconButton
-                                    label="Delete"
-                                    onClick={() => handle_delete_click(contact.id)}
-                                    icon={<Icon name="trash" className="h-4 w-4" />}
-                                    colorClass="w-full text-red-600 hover:bg-red-50"
-                                    title="Delete"
-                                  />
-
-                                </div>
-                              )}
+                                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600"
+                                  >
+                                    <LuCopy className="h-3 w-3" />
+                                  </button>
+                                ) : null}
+                              </p>
                             </div>
                           </div>
 
-                        </div>
-
-                        {/* Contact Details */}
-                        {/* <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="text-xs font-semibold text-slate-400">
-                              Email
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                              <Icon name="map-pin" className="h-3.5 w-3.5" />
                             </span>
-
-                            <span className="min-w-0 truncate text-right text-sm font-medium text-slate-700">
-                              {contact.email || "—"}
-                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Location
+                              </p>
+                              <p
+                                className={`mt-0.5 truncate text-sm ${
+                                  locationMissing
+                                    ? "font-normal italic text-slate-400"
+                                    : "font-medium text-slate-800"
+                                }`}
+                              >
+                                {locationMissing ? "Not specified" : location}
+                              </p>
+                            </div>
                           </div>
 
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="text-xs font-semibold text-slate-400">
-                              Phone
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                              <LuTag className="h-3.5 w-3.5" />
                             </span>
-
-                            <span className="text-right text-sm font-medium text-slate-700">
-                              {contact.phone || "—"}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="text-xs font-semibold text-slate-400">
-                              Location
-                            </span>
-
-                            <div className="flex min-w-0 items-center gap-1.5 text-right text-sm font-medium text-slate-700">
-                              <Icon
-                                name="map-pin"
-                                className="h-4 w-4 shrink-0 text-slate-400"
-                              />
-
-                              <span className="truncate">
-                                {location_label(contact)}
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Source
+                              </p>
+                              <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-600">
+                                <LuTag className="h-3 w-3" />
+                                {get_contact_source(contact)}
                               </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="text-xs font-semibold text-slate-400">
-                              Source
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                              <LuCalendar className="h-3.5 w-3.5" />
                             </span>
-
-                            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
-                              {get_contact_source(contact)}
-                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Last booking
+                              </p>
+                              <p
+                                className={`mt-0.5 truncate text-sm ${
+                                  lastBooking === "No booking yet"
+                                    ? "font-normal italic text-slate-400"
+                                    : "font-medium text-slate-800"
+                                }`}
+                              >
+                                {lastBooking}
+                              </p>
+                            </div>
                           </div>
+                        </div>
 
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="text-xs font-semibold text-slate-400">
-                              Last Booking
-                            </span>
-
-                            <span className="text-right text-sm font-medium text-slate-700">
-                              {get_last_booking_label(contact)}
-                            </span>
-                          </div>
-                        </div> */}
-
-                        {/* <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
-                          <IconButton
-                            label="View"
-                            onClick={() => {
-                              set_view_contact(contact);
-                            }}
-                            icon={<Icon name="eye" className="h-4 w-4" />}
-                          />
-
-                          <IconButton
-                            label="Edit"
+                        <div
+                          className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3 sm:hidden"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => set_view_contact(contact)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700"
+                          >
+                            <Icon name="eye" className="h-3.5 w-3.5" />
+                            View
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handle_edit_contact(contact)}
-                            icon={<Icon name="pencil" className="h-4 w-4" />}
-                          />
-
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs font-medium text-indigo-700"
+                          >
+                            <Icon name="pencil" className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => handle_delete_click(contact.id)}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-600 transition hover:bg-rose-100"
-                            title="Delete"
-                            aria-label="Delete contact"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-medium text-rose-600"
                           >
-                            <Icon name="trash" className="h-4 w-4" />
+                            <Icon name="trash" className="h-3.5 w-3.5" />
+                            Delete
                           </button>
-                        </div> */}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
                 </ScreenGate>
                 
-                <ScreenGate minWidth={1024}>
+                <ScreenGate minWidth={1301}>
                 {/* desktop view */}
-                <div className="overflow-hidden overflow-x-auto">
-                  <table className="w-full border-collapse">
-                    <thead className="bg-slate-100">
+                <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-500">
                       <tr className="text-left text-sm text-slate-900">
-                        <th className="px-6 py-4 font-semibold">Contact</th>
-
-                        <th className="px-6 py-4 font-semibold">Email</th>
-
-                        <th className="px-6 py-4 font-semibold">Phone</th>
-
-                        <th className="px-6 py-4 font-semibold">Location</th>
-
-                        <th className="px-6 py-4 font-semibold">Source</th>
-
-                        <th className="px-6 py-4 font-semibold">Last Booking</th>
-
-                        <th className="px-6 py-4 font-semibold">Status</th>
-
-                        <th className="px-6 py-4 font-semibold text-right">Actions</th>
+                        <th className="px-3 py-4 font-semibold">Contact</th>
+                        <th className="px-3 py-4 font-semibold">Email</th>
+                        <th className="px-3 py-4 font-semibold">Phone</th>
+                        <th className="px-3 py-4 font-semibold">Location</th>
+                        <th className="px-3 py-4 font-semibold">Source</th>
+                        <th className="px-3 py-4 font-semibold">Last Booking</th>
+                        <th className="px-3 py-4 font-semibold">Status</th>
+                        <th className="px-3 py-4 font-semibold text-right">Actions</th>
                       </tr>
                     </thead>
 
@@ -1018,11 +1049,11 @@ export default function ContactsCreative() {
                         <tr
                           key={contact.id}
                           onClick={() => handle_edit_contact(contact)}
-                          className="cursor-pointer transition hover:bg-slate-50 border border-slate-100 last:border-b-0 border-b border-slate-100"
+                          className="transition hover:bg-slate-50 cursor-pointer"
                         >
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Contact">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             <div className="flex items-start max-[1301px]:justify-end gap-2.5">
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-500 font-black text-white">
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-500 font-black text-white">
                                 {get_initials(contact.name ?? "")}
                               </div>
 
@@ -1038,15 +1069,15 @@ export default function ContactsCreative() {
                             </div>
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Email">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             {contact.email || "—"}
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Phone">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             {contact.phone || "—"}
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Location">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             <div className="flex items-center max-[1301px]:justify-end gap-2.5">
                               <Icon
                                 name="map-pin"
@@ -1057,17 +1088,17 @@ export default function ContactsCreative() {
                             </div>
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Source">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600">
                               {get_contact_source(contact)}
                             </span>
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Last Booking">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             {get_last_booking_label(contact)}
                           </td>
 
-                          <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Status">
+                          <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
                             <span
                               className={`rounded-full px-3 py-1 text-xs border font-bold capitalize ${
                                 get_contact_status(contact) === "active"
@@ -1080,36 +1111,38 @@ export default function ContactsCreative() {
                           </td>
 
                           <td
-                            className="text-sm px-6 py-5 align-middle border-b border-slate-100"
-                            data-label="Actions"
+                            className="text-sm px-3 py-4 align-middle border-b border-slate-100"                            
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="flex items-center justify-end gap-2">
-                              <IconButton
-                                label="View"
+                              <button
+                                type="button"
                                 onClick={() => {
                                   set_view_contact(contact);
-                                }}
-                                icon={<Icon name="eye" className="h-4 w-4" />}
-                                title=""
-                                colorClass="border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 hover:text-emerald-700 py-3"
-                              />
+                                }}           
+                                className='inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 cursor-pointer'                     
+                                title="view">
+                                <Icon name="eye" className="h-4 w-4" />
+                                View
+                                </button>
 
-                              <IconButton
-                                label="Edit"
+                              <button
+                                type="button"
                                 onClick={() => handle_edit_contact(contact)}
-                                icon={<Icon name="pencil" className="h-4 w-4" />}
-                                title=""
-                                colorClass="border border-indigo-200 bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100 hover:text-indigo-700 py-3"
-                              />
+                                className='inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer'
+                                title="Edit">
+                                <Icon name="pencil" className="h-4 w-4" />
+                                Edit
+                                </button>
 
                               <button
                                 type="button"
                                 onClick={() => handle_delete_click(contact.id)}
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100"
+                                className="flex items-center gap-2 px-3 py-2 text-left text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl"
                                 title="Delete"
                               >
                                 <Icon name="trash" className="h-4 w-4" />
+                                Delete
                               </button>
                             </div>
                           </td>
@@ -1567,40 +1600,6 @@ function StatCard({
         <p className="text-2xl font-bold text-slate-900">{value}</p>
       </div>
     </div>
-  );
-}
-
-function IconButton({
-  icon,
-
-  label,
-
-  title,
-
-  colorClass = "text-slate-700 hover:bg-slate-50",
-
-  onClick,
-}: {
-  icon: ReactNode;
-
-  label: string;
-
-  title: string;
-
-  colorClass?: string;
-
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm disabled:opacity-60 ${colorClass}`}
-      title={label}
-    >
-      {icon}
-      {title}
-    </button>
   );
 }
 

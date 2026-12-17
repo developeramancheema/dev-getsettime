@@ -1418,7 +1418,7 @@ export default function EventTypes() {
                     <Globe className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-bold text-slate-900">{default_timezone_label}</p>
+                    <p className="text-sm font-bold text-slate-900">{default_timezone_label}</p>
                     <p className="text-sm font-medium text-slate-500">Default timezone</p>
                   </div>
                 </div>
@@ -1426,7 +1426,7 @@ export default function EventTypes() {
             </div>
           </ScreenGate>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/90 shadow-xl p-4">
+          <div className="overflow-hidden rounded-2xl bg-white/90 shadow-xl p-4">
             <div className="pb-4">
               <EventTypeFilters
                 search={search}
@@ -1469,7 +1469,7 @@ export default function EventTypes() {
               </div>
             ) : (
               <>
-                <ScreenGate maxWidth={1023}>
+                <ScreenGate maxWidth={1300}>
                   <EventTypeListMobileCards
                     items={paginated_items}
                     format_duration_label={format_duration_short}
@@ -1479,6 +1479,25 @@ export default function EventTypes() {
                     show_owner_labels={show_owner_labels}
                     show_ownership_tags={is_logged_in_service_provider}
                     current_user_id={user?.id ?? null}
+                    selected_ids={selected_ids}
+                    on_toggle_select={toggle_select_row}
+                    show_actions={!isStaffUser}
+                    open_menu_id={open_menu_id}
+                    set_open_menu_id={set_open_menu_id}
+                    copy_loading={loadingSlug}
+                    copied_id={copiedId}
+                    on_copy_link={(item) => {
+                      void handle_copy_link_from_menu(item as EventType);
+                    }}
+                    on_duplicate={(item) => {
+                      void handleDuplicate(item as EventType);
+                    }}
+                    on_delete={(item) => {
+                      handleDeleteClick(item.id);
+                    }}
+                    on_edit={(item) => {
+                      handleEdit(item as EventType);
+                    }}
                     on_row_click={(item) => {
                       if (isStaffUser) return;
                       if (event_type_is_read_only_for_viewer(item)) return;
@@ -1487,12 +1506,12 @@ export default function EventTypes() {
                   />
                 </ScreenGate>
                 
-                <ScreenGate minWidth={1024}>
-                  <div className="overflow-x-auto max-[1301px]:p-3">
-                    <table className="w-full border-collapse">
-                      <thead className="bg-slate-100">
+                <ScreenGate minWidth={1301}>
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                      <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-500">
                         <tr className="text-left text-sm text-slate-900">
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             <input
                               type="checkbox"
                               checked={all_page_selected}
@@ -1500,33 +1519,33 @@ export default function EventTypes() {
                                 if (el) el.indeterminate = some_page_selected;
                               }}
                               onChange={toggle_select_all_page}
-                              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                               aria-label="Select all event types on this page"
                             />
                           </th>
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             Event Type
                           </th>
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             Format
                           </th>
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             Duration
                           </th>
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             Team / Provider
                           </th>
-                          <th className="px-6 py-4 font-semibold">
+                          <th className="px-3 py-4 font-semibold">
                             Status
                           </th>
                           {!isStaffUser ? (
-                            <th className="px-6 py-4 text-right font-semibold">
+                            <th className="px-3 py-4 text-right font-semibold">
                               Action
                             </th>
                           ) : null}
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y divide-slate-100">
                         {paginated_items.map((item) => {
                           const status = parse_event_type_status(item.status);
                           const status_label = event_type_status_label(status);
@@ -1552,28 +1571,27 @@ export default function EventTypes() {
                                 handleEdit(item);
                               }}
                               className={cn(
-                                "transition hover:bg-slate-50 border border-slate-100 last:border-b-0 border-b border-slate-100",
+                                "transition hover:bg-slate-50",
                                 !isStaffUser && !is_read_only && "cursor-pointer"
                               )}
                             >
                               <td
-                                className="text-sm px-6 py-5 align-middle border-b border-slate-100"
-                                data-label="Select"
+                                className="text-sm px-3 py-4 align-middle border-b border-slate-100"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <input
                                   type="checkbox"
                                   checked={selected}
                                   onChange={() => toggle_select_row(item.id)}
-                                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                  className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                   aria-label={`Select ${item.title}`}
                                 />
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Event Type">
-                                <div className="flex items-center max-[1301px]:justify-end gap-3">
+                              <td className="px-3 py-4 align-middle">
+                                <div className="flex items-center max-[1301px]:justify-end gap-2">
                                   <div
                                     className={cn(
-                                      "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+                                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white",
                                       get_card_gradient(item.id)
                                     )}
                                   >
@@ -1581,7 +1599,7 @@ export default function EventTypes() {
                                   </div>
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <p className="truncate font-semibold text-slate-900">
+                                      <p className="font-semibold text-slate-900">
                                         {item.title}
                                       </p>
                                       {is_logged_in_service_provider ? (
@@ -1605,7 +1623,7 @@ export default function EventTypes() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Format">
+                              <td className="text-sm px-3 py-4 align-middle">
                                 <span
                                   className={cn(
                                     "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold",
@@ -1615,10 +1633,10 @@ export default function EventTypes() {
                                   {event_type_format_list_label(format)}
                                 </span>
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Duration">
+                              <td className="text-sm px-3 py-4 align-middle">
                                 {format_duration_short(item.duration_minutes)}
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Team / Provider">
+                              <td className="text-sm px-3 py-4 align-middle">
                                 <EventTypeAssignedProviders
                                   eventType={item}
                                   serviceProviders={serviceProviders}
@@ -1629,7 +1647,7 @@ export default function EventTypes() {
                                   className="max-[1301px]:justify-end"
                                 />
                               </td>
-                              <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Status">
+                              <td className="text-sm px-3 py-4 align-middle">
                                 <span
                                   className={cn(
                                     "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold border",
@@ -1643,8 +1661,7 @@ export default function EventTypes() {
                               </td>
                               {!isStaffUser ? (
                                 <td
-                                  className="px-6 py-5 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
-                                  data-label="Action"
+                                  className="px-3 py-4 whitespace-nowrap text-right text-sm font-medium align-middle border-b border-slate-100"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-end">
