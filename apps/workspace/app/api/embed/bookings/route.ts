@@ -292,7 +292,10 @@ export async function POST(req: NextRequest) {
       inviteeEmailForVerify
     );
     if (!tokenCheck.ok) {
-      return NextResponse.json({ error: tokenCheck.error }, { status: 400 });
+      return NextResponse.json(
+        { error: tokenCheck.error, code: 'booking_verification_invalid' },
+        { status: 400 }
+      );
     }
 
     const event_type_slug_from_body =

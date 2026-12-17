@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient, type User } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { ROLE_SERVICE_PROVIDER } from '@/src/constants/roles';
 
 function userCanManageAssignments(user: User): boolean {
   if (user.user_metadata?.is_workspace_owner === true) return true;
@@ -9,6 +10,31 @@ function userCanManageAssignments(user: User): boolean {
 
 function userCanSelfManageAssignments(user: User, targetUserId: string): boolean {
   return user.id === targetUserId;
+}
+
+function userIsLoggedInServiceProvider(user: User): boolean {
+  return (
+    user.user_metadata?.role === ROLE_SERVICE_PROVIDER &&
+    user.user_metadata?.is_workspace_owner !== true
+  );
+}
+
+async function serviceProviderCanMutateServiceAssignments(
+  supabase: SupabaseClient,
+  user: User,
+  serviceIds: string[]
+): Promise<boolean> {
+  if (!userIsLoggedInServiceProvider(user)) return true;
+  const ids = [...new Set(serviceIds.filter(Boolean))];
+  if (ids.length === 0) return true;
+  const { data, error } = await supabase
+    .from('services')
+    .select('id, created_by')
+    .in('id', ids);
+  if (error) return false;
+  const rows = data ?? [];
+  if (rows.length !== ids.length) return false;
+  return rows.every((row) => row.created_by === user.id);
 }
 
 function createAuthenticatedClient(req: NextRequest) {
@@ -101,12 +127,21 @@ export async function POST(req: NextRequest) {
 
     const { data: svc, error: svcErr } = await supabase
       .from('services')
-      .select('id')
+      .select('id, created_by')
       .eq('id', serviceId)
       .eq('workspace_id', workspaceId)
       .maybeSingle();
     if (svcErr || !svc) {
       return NextResponse.json({ error: 'Service not found in workspace' }, { status: 400 });
+    }
+    if (
+      userIsLoggedInServiceProvider(user) &&
+      svc.created_by !== user.id
+    ) {
+      return NextResponse.json(
+        { error: 'You can only assign consultants on services you created.' },
+        { status: 403 }
+      );
     }
 
     const { data: row, error } = await supabase
@@ -165,6 +200,33 @@ export async function PUT(req: NextRequest) {
     const serviceIds = serviceIdsRaw.filter(
       (x: unknown): x is string => typeof x === 'string' && x.trim() !== ''
     );
+
+    if (userIsLoggedInServiceProvider(user)) {
+      const { data: currentLinks } = await supabase
+        .from('user_services')
+        .select('service_id')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', userId);
+      const currentIds = (currentLinks ?? []).map((row) => String(row.service_id));
+      const involved = [...new Set([...currentIds, ...serviceIds])];
+      const { data: involvedServices } = await supabase
+        .from('services')
+        .select('id, created_by')
+        .in('id', involved);
+      const ownerServiceIds = new Set(
+        (involvedServices ?? [])
+          .filter((row) => row.created_by !== user.id)
+          .map((row) => String(row.id))
+      );
+      const currentOwner = currentIds.filter((id) => ownerServiceIds.has(id)).sort();
+      const nextOwner = serviceIds.filter((id) => ownerServiceIds.has(id)).sort();
+      if (currentOwner.join(',') !== nextOwner.join(',')) {
+        return NextResponse.json(
+          { error: 'You can only change assignments on services you created.' },
+          { status: 403 }
+        );
+      }
+    }
 
     const { error: delErr } = await supabase
       .from('user_services')
@@ -242,6 +304,29 @@ export async function DELETE(req: NextRequest) {
     const workspaceId = user.user_metadata?.workspace_id;
     if (!workspaceId) {
       return NextResponse.json({ error: 'Workspace ID not found' }, { status: 400 });
+    }
+
+    let targetServiceId = serviceId;
+    if (id && !targetServiceId) {
+      const { data: existingLink } = await supabase
+        .from('user_services')
+        .select('service_id')
+        .eq('id', id)
+        .eq('workspace_id', workspaceId)
+        .maybeSingle();
+      targetServiceId =
+        typeof existingLink?.service_id === 'string' ? existingLink.service_id : null;
+    }
+    if (
+      targetServiceId &&
+      !(await serviceProviderCanMutateServiceAssignments(supabase, user, [
+        targetServiceId,
+      ]))
+    ) {
+      return NextResponse.json(
+        { error: 'You can only change assignments on services you created.' },
+        { status: 403 }
+      );
     }
 
     if (id) {

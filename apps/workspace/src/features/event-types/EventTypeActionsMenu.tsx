@@ -18,6 +18,8 @@ type EventTypeActionsMenuProps = {
   open: boolean;
   copy_disabled: boolean;
   copy_copied: boolean;
+  /** Owner-assigned (admin) event types: copy link only. */
+  read_only?: boolean;
   on_toggle: () => void;
   on_edit?: () => void;
   on_copy_link: () => void | Promise<void>;
@@ -29,6 +31,7 @@ export function EventTypeActionsMenu({
   open,
   copy_disabled,
   copy_copied,
+  read_only = false,
   on_toggle,
   on_edit,
   on_copy_link,
@@ -93,19 +96,19 @@ export function EventTypeActionsMenu({
   }, [open, update_menu_position]);
 
   return (
-    <div className="relative" data-event-type-actions-menu onMouseDown={stop_menu_event}>      
-        <ScreenGate maxWidth={1300}>
-          <button
-            ref={trigger_ref}
-            type="button"
-            onClick={on_toggle}
-            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50"
-            aria-label="More actions"
-            aria-expanded={open}
-          >
-            <LuEllipsisVertical className="h-4 w-4" />
-          </button>
-          {open && mounted && menu_position
+    <div className="relative" data-event-type-actions-menu onMouseDown={stop_menu_event}>
+      <ScreenGate maxWidth={1300}>
+        <button
+          ref={trigger_ref}
+          type="button"
+          onClick={on_toggle}
+          className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50"
+          aria-label="More actions"
+          aria-expanded={open}
+        >
+          <LuEllipsisVertical className="h-4 w-4" />
+        </button>
+        {open && mounted && menu_position
           ? createPortal(
               <div
                 data-event-type-actions-menu
@@ -117,89 +120,120 @@ export function EventTypeActionsMenu({
                 role="menu"
                 onMouseDown={stop_menu_event}
               >
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={on_duplicate}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  <LuCopy className="h-4 w-4" aria-hidden />
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={on_delete}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
-                >
-                  <LuTrash2 className="h-4 w-4" aria-hidden />
-                  Delete
-                </button>
+                {read_only ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void on_copy_link()}
+                    disabled={copy_disabled || copy_copied}
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 ${
+                      copy_copied
+                        ? "cursor-default text-emerald-600"
+                        : "text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    }`}
+                  >
+                    {copy_copied ? (
+                      <>
+                        <LuCheck className="h-4 w-4" aria-hidden />
+                        Copied!
+                      </>
+                    ) : (
+                      <>
+                        <LuLink2 className="h-4 w-4" aria-hidden />
+                        Copy link
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={on_duplicate}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                    >
+                      <LuCopy className="h-4 w-4" aria-hidden />
+                      Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={on_delete}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
+                    >
+                      <LuTrash2 className="h-4 w-4" aria-hidden />
+                      Delete
+                    </button>
+                  </>
+                )}
               </div>,
               document.body
             )
           : null}
-        </ScreenGate>
+      </ScreenGate>
 
-        <ScreenGate minWidth={1301}>
-          <div className="flex items-center gap-2">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => void on_copy_link()}
-                disabled={copy_disabled || copy_copied}
-                className={`flex bg-slate-50 border border-slate-200 rounded-xl items-center gap-2 px-3 py-2 text-left text-xs ${
-                  copy_copied
-                    ? "cursor-default text-emerald-600 bg-emerald-100 border-emerald-200"
-                    : "text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
-                }`}
-              >
-                {copy_copied ? (
-                  <>
-                    <LuCheck className="h-4 w-4" aria-hidden />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <LuLink2 className="h-4 w-4" aria-hidden />
-                    Copy
-                  </>
-                )}
-              </button>
+      <ScreenGate minWidth={1301}>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => void on_copy_link()}
+            disabled={copy_disabled || copy_copied}
+            className={`flex bg-slate-50 border border-slate-200 rounded-xl items-center gap-2 px-3 py-2 text-left text-xs ${
+              copy_copied
+                ? "cursor-default text-emerald-600 bg-emerald-100 border-emerald-200"
+                : "text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            }`}
+          >
+            {copy_copied ? (
+              <>
+                <LuCheck className="h-4 w-4" aria-hidden />
+                Copied!
+              </>
+            ) : (
+              <>
+                <LuLink2 className="h-4 w-4" aria-hidden />
+                Copy
+              </>
+            )}
+          </button>
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={on_duplicate}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 bg-slate-100 border border-slate-200 rounded-xl"
-              >
-                <LuCopy className="h-4 w-4" aria-hidden />
-              </button>
+          {!read_only ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={on_duplicate}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 bg-slate-100 border border-slate-200 rounded-xl"
+            >
+              <LuCopy className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={on_edit}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
-              >
-                <LuPencil className="h-4 w-4" aria-hidden />
-                Edit
-              </button>                            
+          {!read_only ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={on_edit}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+            >
+              <LuPencil className="h-4 w-4" aria-hidden />
+              Edit
+            </button>
+          ) : null}
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={on_delete}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl"
-              >
-                <LuTrash2 className="h-4 w-4" aria-hidden /> 
-                Delete
-              </button>
-
-          </div>
-        </ScreenGate>
-      
+          {!read_only ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={on_delete}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl"
+            >
+              <LuTrash2 className="h-4 w-4" aria-hidden />
+              Delete
+            </button>
+          ) : null}
+        </div>
+      </ScreenGate>
     </div>
   );
 }

@@ -22,6 +22,7 @@ import {
   filterBookableEventTypes,
   filterDepartmentsForEventType,
   filterEventTypesForServiceProvider,
+  filterEventTypesOwnedByServiceProvider,
   filterProvidersForEventType,
   memberActsInDepartment,
 } from '@/src/utils/bookingFormUtils';
@@ -209,9 +210,25 @@ export function useEmbedBookingFormData({
     ) {
       return [];
     }
-    const provider_scope_id = lockEventTypeCatalog ? null : effectiveProviderId;
+    // Workspace public: owner/admin event types. Provider link: only that SP's owned types
+    // (not admin types they host via department assignment).
+    let catalog = eventTypes;
+    if (fixedServiceProviderId) {
+      catalog = filterEventTypesOwnedByServiceProvider(
+        catalog,
+        fixedServiceProviderId
+      );
+    } else if (workspaceOwnerUserId) {
+      catalog = catalog.filter(
+        (et) => String(et.owner_id ?? '') === String(workspaceOwnerUserId)
+      );
+    }
+    const provider_scope_id =
+      fixedServiceProviderId || lockEventTypeCatalog
+        ? null
+        : effectiveProviderId;
     const filtered = filterBookableEventTypes(
-      filterEventTypesForServiceProvider(eventTypes, provider_scope_id)
+      filterEventTypesForServiceProvider(catalog, provider_scope_id)
     );
     if (
       selectedType &&
@@ -227,6 +244,8 @@ export function useEmbedBookingFormData({
     lockEventTypeCatalog,
     selectedType,
     eventTypeBeforeDepartment,
+    fixedServiceProviderId,
+    workspaceOwnerUserId,
   ]);
 
   useEffect(() => {
@@ -344,8 +363,11 @@ export function useEmbedBookingFormData({
           workspace_slug: workspace.slug,
           workspace_id: String(workspace.id),
         });
-        if (effectiveProviderId && !lockEventTypeCatalog) {
-          params.set('service_provider_id', effectiveProviderId);
+        // Provider public link: only that SP's owned event types.
+        // Workspace form loads all public types and narrows client-side.
+        if (fixedServiceProviderId && !lockEventTypeCatalog) {
+          params.set('service_provider_id', fixedServiceProviderId);
+          params.set('owned_only', '1');
         }
         if (eventTypeSlug) {
           params.set('slug', eventTypeSlug);
@@ -375,7 +397,7 @@ export function useEmbedBookingFormData({
     workspace.id,
     eventTypeSlug,
     lockEventTypeCatalog,
-    lockEventTypeCatalog ? undefined : effectiveProviderId,
+    fixedServiceProviderId,
   ]);
 
   useEffect(() => {

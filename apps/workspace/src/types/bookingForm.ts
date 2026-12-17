@@ -19,9 +19,19 @@ export interface EventType {
   /** Single type or comma-separated (e.g. `video,in_person`). */
   location_type?: string | null;
   status?: 'active' | 'draft' | null;
-  /** Department this event type is assigned to; null means every department. */
+  /** Department this event type is assigned to; null means every department (legacy singular). */
   department_id?: number | string | null;
-  /** Providers assigned to host this event type; empty means the owner only. */
+  /** Departments this event type is assigned to; empty means every department. */
+  department_ids?: Array<number | string> | null;
+  /** Service this event type is assigned to (legacy singular). */
+  service_id?: string | null;
+  /** Services this event type is assigned to. */
+  service_ids?: string[] | null;
+  /**
+   * Providers assigned to host this event type.
+   * Empty on booking forms means all providers in the selected department;
+   * display/ownership helpers may still fall back to owner_id.
+   */
   service_provider_ids?: string[] | null;
   event_type_format?: event_type_format | null;
   capacity_per_slot?: number | null;
@@ -47,6 +57,7 @@ export interface ServiceProvider {
   education?: string | null;
   experience?: string | null;
   specialty?: string | null;
+  bio?: string | null;
   avatar_url?: string | null;
   admin_notice?: string | null;
   is_workspace_owner?: boolean;
@@ -97,6 +108,7 @@ export interface Service {
   price: number | null;
   duration?: number | null;
   department_id?: number | null;
+  department_ids?: number[] | null;
   status?: string;
   meta_data?: Record<string, unknown> | null;
 }

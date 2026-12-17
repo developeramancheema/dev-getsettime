@@ -82,6 +82,18 @@ import {
   throw_if_booking_api_error,
 } from '@/src/utils/bookingFormDuplicateInvitee';
 
+function is_embed_booking_verification_failure(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false;
+  const record = body as Record<string, unknown>;
+  if (record.code === 'booking_verification_invalid') return true;
+  const message =
+    typeof record.error === 'string' ? record.error.trim().toLowerCase() : '';
+  return (
+    message === 'invalid or expired booking verification' ||
+    message === 'booking verification is required'
+  );
+}
+
 const Step3DateTime = lazy(() =>
   import('./MultiStepBooking/Step3DateTime').then((m) => ({ default: m.Step3DateTime }))
 );
@@ -1093,6 +1105,12 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
       });
 
       const result = await res.json();
+      if (!res.ok && is_embed_booking_verification_failure(result)) {
+        setVerificationToken(null);
+        setOtpModalOpen(true);
+        clearFormError();
+        return;
+      }
       throw_if_booking_api_error(res, result, 'Failed to create booking');
       if (result.preview_url) setPreviewUrl(result.preview_url);
       setConfirmed(true);
@@ -1223,6 +1241,7 @@ export default function EmbedBookingForm({ workspace, eventType, eventTypeSlug, 
                     )
                   }
                   onSelectDepartment={(dept) => {
+                    if (selectedDepartment?.id === dept.id) return;
                     setSelectedDepartment(dept);
                     setSelectedProvider(null);
                     setSelectedServiceIds([]);

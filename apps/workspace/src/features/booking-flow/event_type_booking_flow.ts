@@ -11,7 +11,7 @@ import type {
 } from '@/src/types/event_types';
 
 export const BOOKING_EVENT_TYPE_PUBLIC_SELECT =
-  'id, title, slug, duration_minutes, owner_id, is_public, location_type, status, department_id, service_provider_ids, event_type_format, capacity_per_slot, availability_mode, recurrence, allow_waitlist, waitlist_capacity, show_seats_remaining, min_booking_notice_minutes, max_booking_window_days';
+  'id, title, slug, duration_minutes, owner_id, is_public, location_type, status, department_id, department_ids, service_id, service_ids, service_provider_ids, event_type_format, capacity_per_slot, availability_mode, recurrence, allow_waitlist, waitlist_capacity, show_seats_remaining, min_booking_notice_minutes, max_booking_window_days';
 
 export type booking_event_type_flow_fields = {
   event_type_format?: event_type_format | string | null;

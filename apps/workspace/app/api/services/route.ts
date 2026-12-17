@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { appendActivityLog } from '@/lib/activity-log';
 import { enrichServicesWithUserServiceProviders } from '@/lib/enrich_services_user_services';
+import {
+  coalesceServiceDepartmentIdsInput,
+  dualWriteServiceDepartmentIds,
+  serviceAssignedDepartmentIds,
+  serviceNameClashesWithDepartments,
+} from '@/src/utils/serviceDepartmentIds';
+import { ROLE_SERVICE_PROVIDER } from '@/src/constants/roles';
 
 async function resolveDepartmentIdForWorkspace(
   supabase: SupabaseClient,
@@ -28,6 +35,49 @@ async function resolveDepartmentIdForWorkspace(
     throw new Error('Department not found in this workspace');
   }
   return id;
+}
+
+async function resolveDepartmentIdsForWorkspace(
+  supabase: SupabaseClient,
+  workspaceId: number | string,
+  ids: number[]
+): Promise<number[]> {
+  const resolved: number[] = [];
+  for (const id of ids) {
+    const next = await resolveDepartmentIdForWorkspace(supabase, workspaceId, id);
+    if (next != null) resolved.push(next);
+  }
+  return resolved;
+}
+
+async function findServiceNameClash(
+  supabase: SupabaseClient,
+  workspaceId: number | string,
+  name: string,
+  departmentIds: number[],
+  excludeId?: string | null
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('services')
+    .select('id, name, department_id, department_ids')
+    .eq('workspace_id', workspaceId)
+    .eq('flag', true);
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (
+    serviceNameClashesWithDepartments(
+      name,
+      departmentIds,
+      (data ?? []) as Array<{
+        id: string;
+        name: string;
+        department_id: number | null;
+        department_ids: number[] | null;
+      }>,
+      excludeId
+    ) != null
+  );
 }
 
 /**
@@ -72,6 +122,23 @@ function createAdminClient() {
   return createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+function userIsLoggedInServiceProvider(user: {
+  user_metadata?: Record<string, unknown> | null;
+}): boolean {
+  return (
+    user.user_metadata?.role === ROLE_SERVICE_PROVIDER &&
+    user.user_metadata?.is_workspace_owner !== true
+  );
+}
+
+function serviceProviderCanMutateService(
+  user: { id: string; user_metadata?: Record<string, unknown> | null },
+  createdBy: unknown
+): boolean {
+  if (!userIsLoggedInServiceProvider(user)) return true;
+  return typeof createdBy === 'string' && createdBy === user.id;
 }
 
 function parseMetaData(raw: unknown): Record<string, unknown> | null {
@@ -159,7 +226,16 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { name, description, price, department_id, duration, status, meta_data } = body;
+    const {
+      name,
+      description,
+      price,
+      department_id,
+      department_ids,
+      duration,
+      status,
+      meta_data,
+    } = body;
 
     if (!name || name.trim() === '') {
       return NextResponse.json({ error: 'Service name is required' }, { status: 400 });
@@ -170,16 +246,49 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Workspace ID not found' }, { status: 400 });
     }
 
-    let departmentIdResolved: number | null = null;
+    const requestedDepartmentIds = coalesceServiceDepartmentIdsInput(
+      department_ids,
+      department_id
+    );
+    if (requestedDepartmentIds.length === 0) {
+      return NextResponse.json(
+        { error: 'At least one department is required' },
+        { status: 400 }
+      );
+    }
+
+    let departmentIdsResolved: number[] = [];
     try {
-      departmentIdResolved = await resolveDepartmentIdForWorkspace(
+      departmentIdsResolved = await resolveDepartmentIdsForWorkspace(
         supabase,
         workspaceId,
-        department_id
+        requestedDepartmentIds
       );
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Invalid department';
       return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    const dualWrite = dualWriteServiceDepartmentIds(departmentIdsResolved);
+
+    try {
+      const clash = await findServiceNameClash(
+        supabase,
+        workspaceId,
+        name.trim(),
+        dualWrite.department_ids
+      );
+      if (clash) {
+        return NextResponse.json(
+          {
+            error:
+              'A service with this name already exists in one of the selected departments.',
+          },
+          { status: 400 }
+        );
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to validate service name';
+      return NextResponse.json({ error: msg }, { status: 500 });
     }
 
     const allowedStatuses = new Set(['active', 'inactive', 'private', 'draft']);
@@ -212,10 +321,12 @@ export async function POST(req: NextRequest) {
         name: name.trim(),
         description: description?.trim() || null,
         price: price ? parseFloat(price) : null,
-        department_id: departmentIdResolved,
+        department_id: dualWrite.department_id,
+        department_ids: dualWrite.department_ids,
         duration: finalDuration,
         status: normalizedStatus,
         flag: true,
+        created_by: user.id,
         meta_data: finalMetaData,
       })
       .select('*, departments(name)')
@@ -284,6 +395,7 @@ export async function PUT(req: NextRequest) {
       description,
       price,
       department_id,
+      department_ids,
       duration,
       status,
       meta_data,
@@ -322,13 +434,20 @@ export async function PUT(req: NextRequest) {
           : parseFloat(String(price));
     }
 
-    if (department_id !== undefined) {
+    if (department_ids !== undefined || department_id !== undefined) {
+      const requestedDepartmentIds =
+        department_ids !== undefined
+          ? coalesceServiceDepartmentIdsInput(department_ids, department_id)
+          : coalesceServiceDepartmentIdsInput(undefined, department_id);
       try {
-        updatePayload.department_id = await resolveDepartmentIdForWorkspace(
+        const resolved = await resolveDepartmentIdsForWorkspace(
           supabase,
           workspaceId,
-          department_id
+          requestedDepartmentIds
         );
+        const dualWrite = dualWriteServiceDepartmentIds(resolved);
+        updatePayload.department_ids = dualWrite.department_ids;
+        updatePayload.department_id = dualWrite.department_id;
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Invalid department';
         return NextResponse.json({ error: msg }, { status: 400 });
@@ -397,9 +516,50 @@ export async function PUT(req: NextRequest) {
 
     const { data: beforeService } = await supabase
       .from('services')
-      .select('id,name,description,price,department_id,duration,status,meta_data')
+      .select('id,name,description,price,department_id,department_ids,duration,status,meta_data,created_by')
       .eq('id', id)
       .single();
+
+    if (
+      beforeService &&
+      !serviceProviderCanMutateService(user, beforeService.created_by)
+    ) {
+      return NextResponse.json(
+        { error: 'You can only edit services you created.' },
+        { status: 403 }
+      );
+    }
+
+    if (name !== undefined || department_ids !== undefined || department_id !== undefined) {
+      const nextName =
+        typeof updatePayload.name === 'string'
+          ? updatePayload.name
+          : (beforeService?.name ?? '');
+      const nextDepartmentIds = Array.isArray(updatePayload.department_ids)
+        ? (updatePayload.department_ids as number[])
+        : serviceAssignedDepartmentIds(beforeService);
+      try {
+        const clash = await findServiceNameClash(
+          supabase,
+          workspaceId,
+          nextName,
+          nextDepartmentIds,
+          String(id)
+        );
+        if (clash) {
+          return NextResponse.json(
+            {
+              error:
+                'A service with this name already exists in one of the selected departments.',
+            },
+            { status: 400 }
+          );
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Failed to validate service name';
+        return NextResponse.json({ error: msg }, { status: 500 });
+      }
+    }
 
     // RLS automatically filters by workspace_id from JWT
     const { data, error } = await supabase
@@ -430,6 +590,7 @@ export async function PUT(req: NextRequest) {
         description: beforeService?.description,
         price: beforeService?.price,
         department_id: beforeService?.department_id,
+        department_ids: beforeService?.department_ids,
         duration: beforeService?.duration,
         status: beforeService?.status,
         meta_data: beforeService?.meta_data,
@@ -439,6 +600,7 @@ export async function PUT(req: NextRequest) {
         description: data?.description,
         price: data?.price,
         department_id: data?.department_id,
+        department_ids: data?.department_ids,
         duration: data?.duration,
         status: data?.status,
         meta_data: data?.meta_data,
@@ -490,9 +652,19 @@ export async function DELETE(req: NextRequest) {
 
     const { data: beforeService } = await supabase
       .from('services')
-      .select('id,name,status')
+      .select('id,name,status,created_by')
       .eq('id', id)
       .single();
+
+    if (
+      beforeService &&
+      !serviceProviderCanMutateService(user, beforeService.created_by)
+    ) {
+      return NextResponse.json(
+        { error: 'You can only delete services you created.' },
+        { status: 403 }
+      );
+    }
 
     // Soft delete: set flag=false. Provider links live in user_services.
     const { error } = await supabase

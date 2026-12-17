@@ -23,7 +23,6 @@ import { Pagination, usePagination } from "@app/ui";
 import { supabase } from "@/lib/supabaseClient";
 import { toast } from "@/src/components/ui/toast";
 import { ConfirmModal } from "@/src/components/ui/ConfirmModal";
-import { PortalActionsMenu } from "@/src/components/ui/PortalActionsMenu";
 import {
   ServiceDepartmentTabsSkeleton,
   ServicePaginationSkeleton,
@@ -51,6 +50,10 @@ import type {
   service_status,
 } from "@/src/features/services/service_records";
 import { useServiceDepartmentDoctors } from "@/src/features/services/useServiceDepartmentDoctors";
+import {
+  serviceAssignedDepartmentIds,
+  serviceBelongsToDepartment,
+} from "@/src/utils/serviceDepartmentIds";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import ScreenGate from "@/src/components/ScreenGate";
@@ -132,7 +135,9 @@ export default function ServicesPage() {
 
   const currentUserRole =
     (user?.user_metadata?.role as string | undefined) ?? null;
-  const isLoggedInServiceProvider = currentUserRole === "service_provider";
+  const isLoggedInServiceProvider =
+    currentUserRole === "service_provider" &&
+    user?.user_metadata?.is_workspace_owner !== true;
   const isStaffUser = currentUserRole === "staff";
   const currentUserId = user?.id ?? null;
 
@@ -344,41 +349,74 @@ export default function ServicesPage() {
     [departments, selectedDepartmentId]
   );
 
+  const serviceIsAssignedToCurrentProvider = useCallback(
+    (service: Service) =>
+      Boolean(
+        currentUserId &&
+          (service.meta_data?.service_providers ?? []).some(
+            (provider) => provider.id === currentUserId
+          )
+      ),
+    [currentUserId]
+  );
+
+  const serviceIsPersonalForViewer = useCallback(
+    (service: Service) =>
+      Boolean(currentUserId && service.created_by && service.created_by === currentUserId),
+    [currentUserId]
+  );
+
+  const serviceIsReadOnlyForViewer = useCallback(
+    (service: Service) =>
+      isLoggedInServiceProvider && !serviceIsPersonalForViewer(service),
+    [isLoggedInServiceProvider, serviceIsPersonalForViewer]
+  );
+
   const scopedServices = useMemo(() => {
     if (!isLoggedInServiceProvider) return services;
-    return services.filter(
-      (s) =>
-        s.department_id != null &&
-        assignedDeptIdsForCurrentProvider.has(Number(s.department_id))
-    );
-  }, [services, isLoggedInServiceProvider, assignedDeptIdsForCurrentProvider]);
+    return services.filter((s) => {
+      const inAssignedDepartment = serviceAssignedDepartmentIds(s).some((id) =>
+        assignedDeptIdsForCurrentProvider.has(id)
+      );
+      if (!inAssignedDepartment) return false;
+      return (
+        serviceIsAssignedToCurrentProvider(s) || serviceIsPersonalForViewer(s)
+      );
+    });
+  }, [
+    services,
+    isLoggedInServiceProvider,
+    assignedDeptIdsForCurrentProvider,
+    serviceIsAssignedToCurrentProvider,
+    serviceIsPersonalForViewer,
+  ]);
 
   const allDepartmentServices = useMemo(() => {
     if (selectedDepartmentId == null) return scopedServices;
-    return scopedServices.filter(
-      (s) => Number(s.department_id) === selectedDepartmentId
+    return scopedServices.filter((s) =>
+      serviceBelongsToDepartment(s, selectedDepartmentId)
     );
   }, [scopedServices, selectedDepartmentId]);
 
   const getServiceDepartmentName = useCallback(
     (service: Service): string => {
+      const names = serviceAssignedDepartmentIds(service)
+        .map((id) => departments.find((d) => d.id === id)?.name)
+        .filter((name): name is string => Boolean(name));
+      if (names.length > 0) return names.join(", ");
       const rel = service.departments;
       if (Array.isArray(rel) && rel[0]?.name) return rel[0].name;
       if (rel && !Array.isArray(rel) && rel.name) return rel.name;
-      const dept = departments.find(
-        (d) => d.id === Number(service.department_id)
-      );
-      return dept?.name ?? "—";
+      return "—";
     },
     [departments]
   );
 
   const getServiceDepartment = useCallback(
     (service: Service): Department | null => {
-      if (service.department_id == null) return null;
-      return (
-        departments.find((d) => d.id === Number(service.department_id)) ?? null
-      );
+      const first_id = serviceAssignedDepartmentIds(service)[0];
+      if (first_id == null) return null;
+      return departments.find((d) => d.id === first_id) ?? null;
     },
     [departments]
   );
@@ -552,7 +590,7 @@ export default function ServicesPage() {
   );
 
   const openEditService = (service: Service) => {
-    if (isStaffUser) return;
+    if (isStaffUser || serviceIsReadOnlyForViewer(service)) return;
     setEditServiceId(service.id);
     setShowAddDepartmentPanel(false);
     setShowAddServiceModal(false);
@@ -564,13 +602,34 @@ export default function ServicesPage() {
     service,
     assignments_synced,
   }: service_form_saved_result) => {
+    if (isLoggedInServiceProvider && currentUserId && !showEditServiceModal) {
+      const alreadyAssigned = (service.meta_data?.service_providers ?? []).some(
+        (provider) => provider.id === currentUserId
+      );
+      if (!alreadyAssigned) {
+        const token = await getAuthToken();
+        if (token) {
+          await fetch("/api/user-services", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              user_id: currentUserId,
+              service_id: service.id,
+            }),
+          });
+        }
+      }
+    }
     toast.success(
       showEditServiceModal
         ? `"${service.name}" updated successfully.`
         : `"${service.name}" added successfully.`
     );
 
-    if (assignments_synced) {
+    if (assignments_synced || (isLoggedInServiceProvider && !showEditServiceModal)) {
       await refreshServiceAssignments();
     } else {
       setServices((prev) => {
@@ -585,6 +644,7 @@ export default function ServicesPage() {
   };
 
   const handleToggleServiceStatus = async (service: Service) => {
+    if (serviceIsReadOnlyForViewer(service)) return;
     const nextStatus: ServiceStatus =
       service.status === "active" ? "private" : "active";
 
@@ -603,7 +663,7 @@ export default function ServicesPage() {
   };
 
   const handleDeleteServiceConfirm = async () => {
-    if (!serviceToDelete) return;
+    if (!serviceToDelete || serviceIsReadOnlyForViewer(serviceToDelete)) return;
     const id = serviceToDelete.id;
     const deletedName = serviceToDelete.name;
     setBusyAction(true);
@@ -1144,16 +1204,19 @@ export default function ServicesPage() {
                           const assigned = service.meta_data?.service_providers ?? [];
                           const deptName = getServiceDepartmentName(service);
                           const serviceDepartment = getServiceDepartment(service);
+                          const isReadOnly = serviceIsReadOnlyForViewer(service);
+                          const canEditRow = showRowActions && !isReadOnly;
+                          const isPersonal = serviceIsPersonalForViewer(service);
                           return (
                             <tr
                               key={service.id}
                               onClick={() => {
-                                if (!showRowActions) return;
+                                if (!canEditRow) return;
                                 openEditService(service);
                               }}
                               className={classNames(
                                 "transition hover:bg-slate-50 border border-slate-100 last:border-b-0 border-b border-slate-100",
-                                showRowActions && "cursor-pointer"
+                                canEditRow && "cursor-pointer"
                               )}
                             >
                               <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
@@ -1172,9 +1235,23 @@ export default function ServicesPage() {
                                 )}
                               </td>
                               <td className="text-sm px-3 py-4 align-middle border-b border-slate-100">
-                                <p className="text-sm font-semibold text-slate-900">
-                                  {service.name}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {service.name}
+                                  </p>
+                                  {isLoggedInServiceProvider ? (
+                                    <span
+                                      className={classNames(
+                                        "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                        isPersonal
+                                          ? "border border-violet-200 bg-violet-50 text-violet-700"
+                                          : "border border-amber-200 bg-amber-50 text-amber-700"
+                                      )}
+                                    >
+                                      {isPersonal ? "Personal" : "Owner"}
+                                    </span>
+                                  ) : null}
+                                </div>
                                 {service.price != null && (
                                   <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
                                     {formatCurrency(service.price, currencySign)}
@@ -1244,92 +1321,55 @@ export default function ServicesPage() {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-end gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditService(service)}
-                                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                        Edit
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          handleToggleServiceStatus(service);
-                                        }}
-                                        className={classNames(
-                                          "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
-                                          service.status === "active"
-                                            ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
-                                            : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                        )}
-                                      >
-                                        <Power className="h-3.5 w-3.5" />
-                                        {service.status === "active"
-                                          ? "Set private"
-                                          : "Set public"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          setServiceToDelete(service);
-                                        }}
-                                        className="flex items-center gap-2 px-3 py-2 text-left text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                      </button>
-                                    {/* <PortalActionsMenu
-                                      open={rowMenuId === service.id}
-                                      onToggle={() =>
-                                        setRowMenuId((prev) =>
-                                          prev === service.id ? null : service.id
-                                        )
-                                      }
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditService(service)}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-indigo-600 hover:bg-indigo-50 disabled:opacity-60"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                        Edit
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          handleToggleServiceStatus(service);
-                                        }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                                      >
-                                        <Power className="h-3.5 w-3.5" />
-                                        {service.status === "active"
-                                          ? "Set private"
-                                          : "Set public"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={busyAction}
-                                        onClick={() => {
-                                          setRowMenuId(null);
-                                          setServiceToDelete(service);
-                                        }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                      </button>
-                                    </PortalActionsMenu> */}
+                                    {isReadOnly ? (
+                                      <span className="text-xs font-medium text-slate-400">
+                                        View only
+                                      </span>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditService(service)}
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={busyAction}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            handleToggleServiceStatus(service);
+                                          }}
+                                          className={classNames(
+                                            "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
+                                            service.status === "active"
+                                              ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                          )}
+                                        >
+                                          <Power className="h-3.5 w-3.5" />
+                                          {service.status === "active"
+                                            ? "Set private"
+                                            : "Set public"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={busyAction}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            setServiceToDelete(service);
+                                          }}
+                                          className="flex items-center gap-2 px-3 py-2 text-left text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                          Delete
+                                        </button>
+                                      </>
+                                    )}
                                   </div>
                                 </td>
                               ) : null}
@@ -1390,6 +1430,9 @@ export default function ServicesPage() {
                   const serviceDepartment = getServiceDepartment(service);
                   const visibleAvatars = assigned.slice(0, 2);
                   const overflowCount = Math.max(0, assigned.length - visibleAvatars.length);
+                  const isReadOnly = serviceIsReadOnlyForViewer(service);
+                  const canEditRow = showRowActions && !isReadOnly;
+                  const isPersonal = serviceIsPersonalForViewer(service);
 
                   return (
                     <div
@@ -1397,14 +1440,14 @@ export default function ServicesPage() {
                       className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4"
                     >
                       <div
-                        role={showRowActions ? "button" : undefined}
-                        tabIndex={showRowActions ? 0 : undefined}
+                        role={canEditRow ? "button" : undefined}
+                        tabIndex={canEditRow ? 0 : undefined}
                         onClick={() => {
-                          if (!showRowActions) return;
+                          if (!canEditRow) return;
                           openEditService(service);
                         }}
                         onKeyDown={(e) => {
-                          if (!showRowActions) return;
+                          if (!canEditRow) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             openEditService(service);
@@ -1412,7 +1455,7 @@ export default function ServicesPage() {
                         }}
                         className={classNames(
                           "text-left",
-                          showRowActions && "cursor-pointer"
+                          canEditRow && "cursor-pointer"
                         )}
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -1458,6 +1501,18 @@ export default function ServicesPage() {
                               <p className="text-sm font-semibold text-slate-900">
                                 {service.name}
                               </p>
+                              {isLoggedInServiceProvider ? (
+                                <span
+                                  className={classNames(
+                                    "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                    isPersonal
+                                      ? "border border-violet-200 bg-violet-50 text-violet-700"
+                                      : "border border-amber-200 bg-amber-50 text-amber-700"
+                                  )}
+                                >
+                                  {isPersonal ? "Personal" : "Owner"}
+                                </span>
+                              ) : null}
                               {service.price != null ? (
                                 <span className="hidden text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md sm:block">
                                   {formatCurrency(service.price, currencySign)}
@@ -1515,7 +1570,11 @@ export default function ServicesPage() {
                           )}
                         </div>
 
-                        {showRowActions ? (
+                        {isReadOnly ? (
+                          <span className="text-xs font-medium text-slate-400">
+                            View only
+                          </span>
+                        ) : showRowActions ? (
                           <div
                             className="relative z-10 flex w-full items-center gap-1 sm:w-auto sm:shrink-0"
                             onClick={(e) => e.stopPropagation()}
@@ -1615,9 +1674,10 @@ export default function ServicesPage() {
             key={showEditServiceModal ? `edit-${editServiceId}` : "add"}
             mode={showEditServiceModal ? "edit" : "add"}
             service={showEditServiceModal ? editingService : null}
-            departments={showEditServiceModal ? departments : departmentsForList}
+            departments={departmentsForList}
             existing_services={scopedServices}
             initial_department_id={newFormDepartmentId}
+            multi_department_select={!showEditServiceModal}
             resolve_department_doctors={doctorsForDepartmentId}
             doctors_loading={doctorPoolLoading}
             on_error={(message) => toast.error(message)}

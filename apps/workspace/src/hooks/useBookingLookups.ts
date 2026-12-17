@@ -280,7 +280,10 @@ function team_member_to_display(m: WorkspaceUser): TeamMemberDisplay {
 }
 
 export function useServiceProviders() {
-  const { members, loading } = useWorkspaceUsers();
+  const { members, loading: membersLoading } = useWorkspaceUsers();
+  // Same source the departments page uses for consultant assignments. Team-member
+  // rows can lag or omit departments; merge so event-type provider pickers match.
+  const { byUser: deptIdsByUser, loading: deptLoading } = useUserDepartments();
 
   return useMemo(() => {
     const ownerMember = members.find((m) => m.is_workspace_owner === true);
@@ -292,7 +295,15 @@ export function useServiceProviders() {
           typeof m.phone === 'string' && m.phone.trim() !== ''
             ? m.phone.trim()
             : undefined;
-        const departments = normalizeDepartmentIdsFromUserMetadata(m.departments);
+        const fromMember = normalizeDepartmentIdsFromUserMetadata(m.departments);
+        const fromAssignments = [...(deptIdsByUser.get(m.id) ?? [])];
+        const departments = [
+          ...new Set(
+            [...fromMember, ...fromAssignments].filter(
+              (n) => Number.isInteger(n) && n > 0
+            )
+          ),
+        ].sort((a, b) => a - b);
         return {
           id: m.id,
           email: m.email ?? '',
@@ -315,7 +326,7 @@ export function useServiceProviders() {
       teamMembers,
       workspaceOwner: ownerMember ? team_member_to_owner_source(ownerMember) : null,
       workspaceOwnerUserId: ownerMember?.id ?? null,
-      loading,
+      loading: membersLoading || deptLoading,
     };
-  }, [members, loading]);
+  }, [members, membersLoading, deptIdsByUser, deptLoading]);
 }

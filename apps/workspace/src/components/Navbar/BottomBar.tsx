@@ -33,14 +33,16 @@ function NavItem({
   label,
   isActive,
   icon,
+  onNavigate,
 }: {
   href: string;
   label: string;
   isActive: boolean;
   icon: React.ReactNode;
+  onNavigate: () => void;
 }) {
   return (
-    <Link href={href} className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors ${ isActive ? "text-indigo-600" : "text-gray-600 hover:text-gray-900"}`} aria-current={isActive ? "page" : undefined}>
+    <Link href={href} onClick={onNavigate} className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors ${ isActive ? "text-indigo-600" : "text-gray-600 hover:text-gray-900"}`} aria-current={isActive ? "page" : undefined}>
       <span className={`h-6 w-6 ${isActive ? "text-indigo-600" : "text-gray-700"}`}>{icon}</span>
       <span>{label}</span>
       {isActive && (
@@ -51,7 +53,8 @@ function NavItem({
 }
 
 export default function BottomBar() {
-  const { open: open_create_booking } = useCreateBookingModal();
+  const { open: open_create_booking, close: close_create_booking } =
+    useCreateBookingModal();
   const pathname = usePathname();
   const activeMenu = pathnameToActiveMenu(pathname);
 
@@ -65,6 +68,7 @@ export default function BottomBar() {
         <NavItem
           href="/"
           label="Home"
+          onNavigate={close_create_booking}
           isActive={activeMenu === "dashboard"}
           icon={
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
@@ -77,6 +81,7 @@ export default function BottomBar() {
         <NavItem
           href="/bookings"
           label="Bookings"
+          onNavigate={close_create_booking}
           isActive={activeMenu === "bookings"}
           icon={
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
@@ -107,6 +112,7 @@ export default function BottomBar() {
         <NavItem
           href="/calendar"
           label="Calendar"
+          onNavigate={close_create_booking}
           isActive={activeMenu === "calendar"}
           icon={
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
@@ -123,6 +129,7 @@ export default function BottomBar() {
         <NavItem
           href="/more"
           label="More"
+          onNavigate={close_create_booking}
           isActive={activeMenu === "more"}
           icon={
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">

@@ -106,6 +106,14 @@ const MultiStepBookingForm = ({
 }: MultiStepBookingFormProps) => {
   const { general, settings, loading: loadingSettings, bookingStepOrder } = useWorkspaceSettings();
   const { user, accessToken } = useAuth();
+  /** SP create-booking form locks to the current user (same as public provider link). */
+  const fixedServiceProviderId = useMemo(() => {
+    const role =
+      typeof user?.user_metadata?.role === 'string' ? user.user_metadata.role : null;
+    const isOwner = user?.user_metadata?.is_workspace_owner === true;
+    if (role === 'service_provider' && !isOwner && user?.id) return user.id;
+    return null;
+  }, [user]);
   const parsed_step_order = useMemo(
     () => parse_booking_step_order(bookingStepOrder),
     [bookingStepOrder]
@@ -235,6 +243,7 @@ const MultiStepBookingForm = ({
     days,
     intakeForm,
     onAvailabilityChange,
+    fixedServiceProviderId,
   });
 
   const workspaceAddress = useMemo(
@@ -868,11 +877,12 @@ const MultiStepBookingForm = ({
       if (Object.keys(intakeFormPayload).length > 0) metadata.intake_form = intakeFormPayload;
 
       const service_provider_id =
-        departments.length === 0
+        effectiveProviderId ??
+        (departments.length === 0
           ? selectedProvider?.id ?? null
           : usesExplicitProviderPicker
             ? selectedProvider!.id
-            : workspaceOwnerUserId ?? null;
+            : workspaceOwnerUserId ?? null);
 
       const res = await authFetch('/api/bookings', {
         method: 'POST',
@@ -1032,6 +1042,7 @@ const MultiStepBookingForm = ({
                     )
                   }
                   onSelectDepartment={(dept) => {
+                    if (selectedDepartment?.id === dept.id) return;
                     setSelectedDepartment(dept);
                     setSelectedProvider(null);
                     setSelectedServiceIds([]);

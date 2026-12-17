@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@app/db';
+import { serviceBelongsToDepartment } from '@/src/utils/serviceDepartmentIds';
 
 export async function GET(req: NextRequest) {
   try {
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
 
     let query = supabase
       .from('services')
-      .select('id,name,description,price,department_id,status,meta_data,duration')
+      .select('id,name,description,price,department_id,department_ids,status,meta_data,duration')
       .eq('workspace_id', workspaceIdResolved)
       .eq('flag', true)
       .order('created_at', { ascending: false });
@@ -50,10 +51,6 @@ export async function GET(req: NextRequest) {
       departmentIdRaw !== null && departmentIdRaw.trim() !== ''
         ? parseInt(departmentIdRaw.trim(), 10)
         : NaN;
-    if (Number.isFinite(departmentIdParsed) && departmentIdParsed > 0) {
-      query = query.eq('department_id', departmentIdParsed);
-    }
-
     const { data, error } = await query;
 
     if (error) {
@@ -62,6 +59,11 @@ export async function GET(req: NextRequest) {
     }
 
     let rows = data || [];
+    if (Number.isFinite(departmentIdParsed) && departmentIdParsed > 0) {
+      rows = rows.filter((row) =>
+        serviceBelongsToDepartment(row, departmentIdParsed)
+      );
+    }
 
     const { data: links } = await supabase
       .from('user_services')

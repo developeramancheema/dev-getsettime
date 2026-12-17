@@ -19,7 +19,6 @@ import { EventTypeAssignedProviders } from "@/src/features/event-types/EventType
 import { useServiceProviders } from "@/src/hooks/useBookingLookups";
 import ScreenGate from "@/src/components/ScreenGate";
 import type { event_type_assignment_fields } from "@/src/utils/bookingFormUtils";
-import { EventTypeActionsMenu } from "@/src/features/event-types/EventTypeActionsMenu";
 
 export type event_type_list_item = event_type_assignment_fields & {
   id: number;
@@ -39,6 +38,9 @@ type EventTypeListMobileCardsProps = {
   get_status_label: (status: event_type_status) => string;
   owner_names_by_id?: Record<string, string>;
   show_owner_labels?: boolean;
+  /** When true (SP viewer), show Personal / Owner tags. */
+  show_ownership_tags?: boolean;
+  current_user_id?: string | null;
   on_row_click: (item: event_type_list_item) => void;
   selected_ids?: Set<number>;
   on_toggle_select?: (id: number) => void;
@@ -85,6 +87,28 @@ function card_gradient(id: number): string {
   return CARD_GRADIENTS[Math.abs(id) % CARD_GRADIENTS.length];
 }
 
+function OwnershipTag({
+  show,
+  is_personal,
+}: {
+  show: boolean;
+  is_personal: boolean;
+}) {
+  if (!show) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+        is_personal
+          ? "bg-violet-50 text-violet-700 border border-violet-200"
+          : "bg-amber-50 text-amber-700 border border-amber-200"
+      )}
+    >
+      {is_personal ? "Personal" : "Owner"}
+    </span>
+  );
+}
+
 export function EventTypeListMobileCards({
   items,
   format_duration_label,
@@ -92,12 +116,12 @@ export function EventTypeListMobileCards({
   get_status_label,
   owner_names_by_id,
   show_owner_labels = false,
+  show_ownership_tags = false,
+  current_user_id = null,
   on_row_click,
   selected_ids,
   on_toggle_select,
   show_actions = true,
-  open_menu_id = null,
-  set_open_menu_id,
   copy_loading = false,
   copied_id = null,
   on_copy_link,
@@ -130,6 +154,10 @@ export function EventTypeListMobileCards({
         const selected = selected_ids?.has(item.id) ?? false;
         const copy_disabled = copy_loading || !item.slug;
         const copy_copied = copied_id === item.id;
+        const is_personal = Boolean(
+          current_user_id && item.owner_id && item.owner_id === current_user_id
+        );
+        const is_read_only = show_ownership_tags && !is_personal;
 
         return (
           <div key={item.id}>
@@ -168,9 +196,12 @@ export function EventTypeListMobileCards({
                     <CalendarDays className="sm:h-5 sm:w-5 h-4 w-4" />
                   </div>
 
-                  <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
-                    {item.title}
-                  </p>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    <p className="min-w-0 text-sm font-semibold text-slate-900">
+                      {item.title}
+                    </p>
+                    <OwnershipTag show={show_ownership_tags} is_personal={is_personal} />
+                  </div>
 
                   <span
                     className={cn(
@@ -226,32 +257,36 @@ export function EventTypeListMobileCards({
                       {copy_copied ? "Copied!" : "Copy"}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => on_duplicate?.(item)}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
-                      aria-label={`Duplicate ${item.title}`}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Duplicate
-                    </button>
+                    {!is_read_only ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => on_duplicate?.(item)}
+                          className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+                          aria-label={`Duplicate ${item.title}`}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          Duplicate
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => on_edit?.(item)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
-                    >
-                      <SquarePen className="h-3.5 w-3.5" />
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => on_edit?.(item)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                        >
+                          <SquarePen className="h-3.5 w-3.5" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => on_delete?.(item)}
-                      className="inline-flex items-center justify-center px-2 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-600 transition hover:bg-rose-100"
-                      aria-label={`Delete ${item.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => on_delete?.(item)}
+                          className="inline-flex items-center justify-center px-2 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-600 transition hover:bg-rose-100"
+                          aria-label={`Delete ${item.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -293,9 +328,12 @@ export function EventTypeListMobileCards({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">
-                      {item.title}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {item.title}
+                      </p>
+                      <OwnershipTag show={show_ownership_tags} is_personal={is_personal} />
+                    </div>
                     <span
                       className={cn(
                         "mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold",
@@ -350,32 +388,35 @@ export function EventTypeListMobileCards({
                       {copy_copied ? "Copied!" : "Copy"}
                     </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => on_duplicate?.(item)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 text-xs"
-                    >
-                      <Copy className="h-3.5 w-3.5" aria-hidden />                  
-                    </button>
+                    {!is_read_only ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => on_duplicate?.(item)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 text-xs"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => on_edit?.(item)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
-                    >
-                      <SquarePen className="h-3.5 w-3.5" />
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => on_edit?.(item)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                        >
+                          <SquarePen className="h-3.5 w-3.5" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => on_delete?.(item)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 text-xs"
-                      aria-label={`Delete ${item.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-
+                        <button
+                          type="button"
+                          onClick={() => on_delete?.(item)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 text-xs"
+                          aria-label={`Delete ${item.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

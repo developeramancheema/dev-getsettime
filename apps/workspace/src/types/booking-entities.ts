@@ -40,6 +40,7 @@ export type Service = {
   id: string;
   name: string;
   department_id?: number | string | null;
+  department_ids?: Array<number | string> | null;
   departments?: { name: string } | null;
   status?: string | null;
   meta_data?: Record<string, unknown> | null;

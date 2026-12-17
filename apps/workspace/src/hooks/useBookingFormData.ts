@@ -21,11 +21,13 @@ import {
 } from '@/src/features/booking-flow';
 import { userActsAsServiceProviderFromMetadata } from '@/lib/service_provider_role';
 import { serviceIdsFromUserServiceAssignments } from '@/src/utils/bookingServiceAssignments';
+import { serviceBelongsToDepartment } from '@/src/utils/serviceDepartmentIds';
 import {
   filterBookableDepartments,
   filterBookableEventTypes,
   filterDepartmentsForEventType,
   filterEventTypesForServiceProvider,
+  filterEventTypesOwnedByServiceProvider,
   filterProvidersForEventType,
   memberActsInDepartment,
 } from '@/src/utils/bookingFormUtils';
@@ -126,6 +128,11 @@ export function useBookingFormData({
       })),
     [workspaceUsers]
   );
+  const scopedMembers = useMemo(() => {
+    const fixed = fixedServiceProviderId?.trim();
+    if (!fixed) return workspaceMembers;
+    return workspaceMembers.filter((m) => m.id === fixed);
+  }, [workspaceMembers, fixedServiceProviderId]);
   const workspaceOwnerUserId = useMemo(
     () =>
       workspaceUsers.find((m) => m.is_workspace_owner && !m.deactivated)?.id ??
@@ -138,10 +145,10 @@ export function useBookingFormData({
   const departments = useMemo(
     () =>
       filterDepartmentsForEventType(
-        filterBookableDepartments(allDepartments, workspaceMembers),
+        filterBookableDepartments(allDepartments, scopedMembers),
         selectedType
       ),
-    [allDepartments, workspaceMembers, selectedType]
+    [allDepartments, scopedMembers, selectedType]
   );
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [loadingEventTypes, setLoadingEventTypes] = useState(true);
@@ -166,7 +173,7 @@ export function useBookingFormData({
 
   const providersActingInDepartment = useMemo((): ServiceProvider[] => {
     if (!selectedDepartment) return [];
-    const acting = workspaceMembers
+    const acting = scopedMembers
       .filter(
         (m) =>
           !m.deactivated &&
@@ -191,12 +198,12 @@ export function useBookingFormData({
         role: m.role ?? null,
       }));
     return filterProvidersForEventType(acting, selectedType);
-  }, [selectedDepartment, workspaceMembers, selectedType]);
+  }, [selectedDepartment, scopedMembers, selectedType]);
 
-  const showProviderPicker = useMemo(
-    () => providersActingInDepartment.length > 1,
-    [providersActingInDepartment]
-  );
+  const showProviderPicker = useMemo(() => {
+    if (fixedServiceProviderId?.trim()) return false;
+    return providersActingInDepartment.length > 1;
+  }, [fixedServiceProviderId, providersActingInDepartment]);
 
   const effectiveProviderId = useMemo(() => {
     const fixed = fixedServiceProviderId?.trim();
@@ -236,9 +243,22 @@ export function useBookingFormData({
     ) {
       return [];
     }
-    const provider_scope_id = lockEventTypeCatalog ? null : effectiveProviderId;
+    const fixed = fixedServiceProviderId?.trim() || null;
+    // Workspace/admin: owner/admin event types. SP-fixed: only types that SP owns
+    // (not admin types they are merely assigned to as a host).
+    let catalog = eventTypes;
+    if (fixed) {
+      catalog = filterEventTypesOwnedByServiceProvider(catalog, fixed);
+    } else if (workspaceOwnerUserId) {
+      catalog = catalog.filter(
+        (et) => String(et.owner_id ?? '') === String(workspaceOwnerUserId)
+      );
+    }
+    // Admin form may further narrow to types the selected provider can host.
+    const provider_scope_id =
+      fixed || lockEventTypeCatalog ? null : effectiveProviderId;
     const filtered = filterBookableEventTypes(
-      filterEventTypesForServiceProvider(eventTypes, provider_scope_id)
+      filterEventTypesForServiceProvider(catalog, provider_scope_id)
     );
     if (
       selectedType &&
@@ -254,6 +274,8 @@ export function useBookingFormData({
     lockEventTypeCatalog,
     selectedType,
     eventTypeBeforeDepartment,
+    fixedServiceProviderId,
+    workspaceOwnerUserId,
   ]);
 
   useEffect(() => {
@@ -312,8 +334,12 @@ export function useBookingFormData({
       if (!cancelled) setLoadingEventTypes(true);
       try {
         const params = new URLSearchParams();
-        if (effectiveProviderId && !lockEventTypeCatalog) {
-          params.set('service_provider_id', effectiveProviderId);
+        // SP-fixed catalog: ask API for that provider's owned types only.
+        // Admin form loads the workspace catalog and narrows client-side.
+        const fixed = fixedServiceProviderId?.trim() || '';
+        if (fixed && !lockEventTypeCatalog) {
+          params.set('service_provider_id', fixed);
+          params.set('owned_only', '1');
         }
         const query = params.toString();
         const res = await authFetch(
@@ -341,7 +367,7 @@ export function useBookingFormData({
     needsExplicitProvider,
     lockEventTypeCatalog,
     eventTypeBeforeDepartment,
-    lockEventTypeCatalog ? undefined : effectiveProviderId,
+    fixedServiceProviderId,
   ]);
 
   useEffect(() => {
@@ -680,7 +706,7 @@ export function useBookingFormData({
         );
         const scoped = all.filter(
           (s) =>
-            s.department_id === selectedDepartment.id &&
+            serviceBelongsToDepartment(s, selectedDepartment.id) &&
             s.status === 'active' &&
             assignedIds.has(s.id)
         );

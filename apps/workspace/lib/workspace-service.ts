@@ -510,30 +510,33 @@ export async function createServiceProviderEventType(
     return { data: { id: (existing as { id: number }).id }, error: null };
   }
 
-  // Event types support a single department; use the first linked assignment when present.
-  let departmentId: number | null = null;
+  // Assign all linked departments (department_id dual-writes the first).
+  let departmentIds: number[] = [];
   const { data: deptLinks, error: deptLinksErr } = await supabase
     .from('user_departments')
     .select('department_id')
     .eq('workspace_id', wid)
     .eq('user_id', ownerId)
-    .order('department_id', { ascending: true })
-    .limit(1);
+    .order('department_id', { ascending: true });
 
   if (deptLinksErr) {
     console.warn('createServiceProviderEventType department lookup:', deptLinksErr);
   } else {
-    const firstDeptId = (deptLinks?.[0] as { department_id?: unknown } | undefined)?.department_id;
-    const parsed =
-      typeof firstDeptId === 'number'
-        ? firstDeptId
-        : typeof firstDeptId === 'string'
-          ? Number(firstDeptId)
-          : NaN;
-    if (Number.isFinite(parsed) && parsed > 0) {
-      departmentId = parsed;
+    const seen = new Set<number>();
+    for (const row of deptLinks ?? []) {
+      const raw = (row as { department_id?: unknown }).department_id;
+      const parsed =
+        typeof raw === 'number'
+          ? raw
+          : typeof raw === 'string'
+            ? Number(raw)
+            : NaN;
+      if (!Number.isFinite(parsed) || parsed <= 0 || seen.has(parsed)) continue;
+      seen.add(parsed);
+      departmentIds.push(parsed);
     }
   }
+  const departmentId = departmentIds[0] ?? null;
 
   const slugBase = `${DEFAULT_EVENT_TYPE_SLUG}-${ownerId.replace(/-/g, '').slice(0, 8)}`;
   const slug = await resolveUniqueEventTypeSlugForWorkspace(supabase, wid, slugBase);
@@ -551,6 +554,7 @@ export async function createServiceProviderEventType(
       location_type: null,
       location_value: null,
       department_id: departmentId,
+      department_ids: departmentIds,
       is_public: true,
       status: 'active',
       settings: null,

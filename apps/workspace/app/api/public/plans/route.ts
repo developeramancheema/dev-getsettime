@@ -90,7 +90,7 @@ export async function GET(req: Request) {
   try {
     const rows = await listActivePlansWithContent(supabase, 'upgrade_modal');
     const plans = rows
-      .filter((plan) => plan.slug !== CLAIM_FREE_PLAN_SLUG)
+      // .filter((plan) => plan.slug !== CLAIM_FREE_PLAN_SLUG)
       .map(planToPublicJson);
     return jsonWithPublicPlansCors(req, { plans });
   } catch (err: unknown) {

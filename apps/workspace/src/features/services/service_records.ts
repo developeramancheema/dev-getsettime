@@ -25,10 +25,12 @@ export type service_record = {
   status: service_status;
   flag: boolean;
   department_id: number | null;
+  department_ids?: number[] | null;
   departments?: { name: string } | { name: string }[] | null;
   meta_data: {
     service_providers?: service_provider_meta[];
   } | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -44,6 +46,7 @@ export type service_name_record = {
   id: string;
   name: string;
   department_id: number | null;
+  department_ids?: number[] | null;
 };
 
 export type service_doctor_row = {

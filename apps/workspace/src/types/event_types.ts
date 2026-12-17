@@ -64,7 +64,9 @@ export type event_types = {
   location_type: string | null;
   location_value: string | null;
   department_id: number | null;
+  department_ids: number[];
   service_id: string | null;
+  service_ids: string[];
   service_provider_ids: string[];
   is_public: boolean | null;
   status: event_type_status;

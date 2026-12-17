@@ -22,7 +22,13 @@ import {
   parse_min_booking_notice_minutes,
   parse_waitlist_capacity,
 } from '@/src/features/event-types/event_type_booking_options';
-import { filterEventTypesForServiceProvider } from '@/src/utils/bookingFormUtils';
+import {
+  eventTypeAssignedDepartmentIds,
+  eventTypeExplicitProviderIds,
+  filterEventTypesForServiceProvider,
+  filterEventTypesOwnedByServiceProvider,
+} from '@/src/utils/bookingFormUtils';
+import { serviceOverlapsDepartments } from '@/src/utils/serviceDepartmentIds';
 
 /**
  * Creates an authenticated Supabase client using the anon key (respects RLS)
@@ -262,57 +268,145 @@ function parse_short_description(value: unknown): string {
   return value.trim();
 }
 
-async function resolveEventTypeDepartmentAndService(
+function parse_positive_int_id_list(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const item of raw) {
+    const n =
+      typeof item === 'number' && Number.isFinite(item)
+        ? Math.trunc(item)
+        : parseInt(String(item ?? '').trim(), 10);
+    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
+  }
+  return out;
+}
+
+function coalesce_department_ids_input(
+  departmentIdsRaw: unknown,
+  departmentIdRaw: unknown
+): number[] {
+  const fromList = parse_positive_int_id_list(departmentIdsRaw);
+  if (fromList.length > 0) return fromList;
+  const singular =
+    typeof departmentIdRaw === 'number' && Number.isFinite(departmentIdRaw)
+      ? Math.trunc(departmentIdRaw)
+      : parseInt(String(departmentIdRaw ?? '').trim(), 10);
+  if (Number.isInteger(singular) && singular > 0) return [singular];
+  return [];
+}
+
+function coalesce_service_ids_input(
+  serviceIdsRaw: unknown,
+  serviceIdRaw: unknown
+): string[] {
+  if (Array.isArray(serviceIdsRaw)) {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of serviceIdsRaw) {
+      const id =
+        typeof item === 'string' ? item.trim() : String(item ?? '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    if (out.length > 0) return out;
+  }
+  const singular =
+    typeof serviceIdRaw === 'string'
+      ? serviceIdRaw.trim()
+      : String(serviceIdRaw ?? '').trim();
+  return singular ? [singular] : [];
+}
+
+async function resolveEventTypeDepartmentsAndServices(
   supabase: SupabaseClient,
   workspaceId: number,
-  departmentRaw: unknown,
-  serviceRaw: unknown
+  departmentIdsRaw: unknown,
+  departmentIdRaw: unknown,
+  serviceIdsRaw: unknown,
+  serviceIdRaw: unknown
 ): Promise<
-  | { ok: true; department_id: number; service_id: string }
+  | {
+      ok: true;
+      department_ids: number[];
+      service_ids: string[];
+      department_id: number;
+      service_id: string | null;
+    }
   | { ok: false; message: string }
 > {
-  const departmentId =
-    typeof departmentRaw === 'number' && Number.isFinite(departmentRaw)
-      ? Math.trunc(departmentRaw)
-      : parseInt(String(departmentRaw ?? '').trim(), 10);
-  if (!Number.isFinite(departmentId) || departmentId <= 0) {
-    return { ok: false, message: 'Department is required.' };
+  const departmentIds = coalesce_department_ids_input(
+    departmentIdsRaw,
+    departmentIdRaw
+  );
+  if (departmentIds.length === 0) {
+    return { ok: false, message: 'At least one department is required.' };
   }
 
-  const serviceId =
-    typeof serviceRaw === 'string'
-      ? serviceRaw.trim()
-      : String(serviceRaw ?? '').trim();
-  if (!serviceId) {
-    return { ok: false, message: 'Service is required.' };
-  }
+  const serviceIds = coalesce_service_ids_input(serviceIdsRaw, serviceIdRaw);
 
-  const { data: department, error: departmentError } = await supabase
+  const { data: departments, error: departmentError } = await supabase
     .from('departments')
     .select('id')
-    .eq('id', departmentId)
     .eq('workspace_id', workspaceId)
     .eq('flag', true)
-    .maybeSingle();
-  if (departmentError || !department) {
+    .in('id', departmentIds);
+  if (departmentError) {
+    return { ok: false, message: departmentError.message };
+  }
+  const foundDeptIds = new Set(
+    (departments ?? []).map((d) => Number(d.id)).filter((n) => Number.isFinite(n))
+  );
+  if (departmentIds.some((id) => !foundDeptIds.has(id))) {
     return { ok: false, message: 'Department not found in this workspace.' };
   }
 
-  const { data: service, error: serviceError } = await supabase
-    .from('services')
-    .select('id, department_id')
-    .eq('id', serviceId)
-    .eq('workspace_id', workspaceId)
-    .eq('flag', true)
-    .maybeSingle();
-  if (serviceError || !service) {
-    return { ok: false, message: 'Service not found in this workspace.' };
-  }
-  if (Number(service.department_id) !== departmentId) {
-    return { ok: false, message: 'Service does not belong to the selected department.' };
+  if (serviceIds.length === 0) {
+    return {
+      ok: true,
+      department_ids: departmentIds,
+      service_ids: [],
+      department_id: departmentIds[0]!,
+      service_id: null,
+    };
   }
 
-  return { ok: true, department_id: departmentId, service_id: String(service.id) };
+  const { data: services, error: serviceError } = await supabase
+    .from('services')
+    .select('id, department_id, department_ids')
+    .eq('workspace_id', workspaceId)
+    .eq('flag', true)
+    .in('id', serviceIds);
+  if (serviceError) {
+    return { ok: false, message: serviceError.message };
+  }
+  const serviceById = new Map(
+    (services ?? []).map((s) => [String(s.id), s])
+  );
+  const selectedDepartmentIds = [...foundDeptIds];
+  for (const serviceId of serviceIds) {
+    const service = serviceById.get(serviceId);
+    if (!service) {
+      return { ok: false, message: 'Service not found in this workspace.' };
+    }
+    if (!serviceOverlapsDepartments(service, selectedDepartmentIds)) {
+      return {
+        ok: false,
+        message: 'Service does not belong to the selected departments.',
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    department_ids: departmentIds,
+    service_ids: serviceIds,
+    department_id: departmentIds[0]!,
+    service_id: serviceIds[0]!,
+  };
 }
 
 const SERVICE_PROVIDER_UUID_RE =
@@ -342,31 +436,88 @@ function parse_service_provider_ids(
   return { ok: true, value: ids };
 }
 
-async function assert_providers_assigned_to_service(
+/** Ensure each provider is linked to every selected service in user_services. */
+async function ensure_providers_linked_to_services(
   supabase: SupabaseClient,
   workspaceId: number,
-  serviceId: string,
+  serviceIds: string[],
   providerIds: string[]
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (providerIds.length === 0) return { ok: true };
+  if (providerIds.length === 0 || serviceIds.length === 0) return { ok: true };
+
+  const { data: existing, error: existingError } = await supabase
+    .from('user_services')
+    .select('user_id, service_id')
+    .eq('workspace_id', workspaceId)
+    .in('service_id', serviceIds)
+    .in('user_id', providerIds);
+
+  if (existingError) {
+    return { ok: false, message: existingError.message };
+  }
+
+  const linked = new Set(
+    (existing ?? []).map((row) => `${String(row.user_id)}:${String(row.service_id)}`)
+  );
+  const toInsert: Array<{
+    user_id: string;
+    service_id: string;
+    workspace_id: number;
+  }> = [];
+  for (const providerId of providerIds) {
+    for (const serviceId of serviceIds) {
+      const key = `${providerId}:${serviceId}`;
+      if (linked.has(key)) continue;
+      toInsert.push({
+        user_id: providerId,
+        service_id: serviceId,
+        workspace_id: workspaceId,
+      });
+    }
+  }
+
+  if (toInsert.length === 0) return { ok: true };
+
+  const { error: insertError } = await supabase.from('user_services').insert(toInsert);
+  if (insertError) {
+    return { ok: false, message: insertError.message };
+  }
+  return { ok: true };
+}
+
+async function assert_providers_assigned_to_services(
+  supabase: SupabaseClient,
+  workspaceId: number,
+  serviceIds: string[],
+  providerIds: string[]
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  // Services are optional on event types; nothing to assert when none selected.
+  if (providerIds.length === 0 || serviceIds.length === 0) return { ok: true };
 
   const { data, error } = await supabase
     .from('user_services')
-    .select('user_id')
+    .select('user_id, service_id')
     .eq('workspace_id', workspaceId)
-    .eq('service_id', serviceId)
+    .in('service_id', serviceIds)
     .in('user_id', providerIds);
 
   if (error) {
     return { ok: false, message: error.message };
   }
 
-  const found = new Set((data ?? []).map((row) => String(row.user_id)));
-  if (found.size !== providerIds.length || providerIds.some((id) => !found.has(id))) {
-    return {
-      ok: false,
-      message: 'One or more providers are not assigned to the selected service.',
-    };
+  const linked = new Set(
+    (data ?? []).map((row) => `${String(row.user_id)}:${String(row.service_id)}`)
+  );
+  for (const providerId of providerIds) {
+    for (const serviceId of serviceIds) {
+      if (!linked.has(`${providerId}:${serviceId}`)) {
+        return {
+          ok: false,
+          message:
+            'One or more providers are not assigned to every selected service.',
+        };
+      }
+    }
   }
 
   return { ok: true };
@@ -450,18 +601,53 @@ export async function GET(req: NextRequest) {
     }
 
     const role = user.user_metadata?.role as string | undefined;
+    const searchParams = new URL(req.url).searchParams;
     const serviceProviderIdParam =
-      new URL(req.url).searchParams.get('service_provider_id')?.trim() || '';
+      searchParams.get('service_provider_id')?.trim() || '';
+    const ownedOnly = searchParams.get('owned_only') === '1';
 
     let event_types = data || [];
     if (serviceProviderIdParam) {
-      event_types = filterEventTypesForServiceProvider(
-        event_types,
-        serviceProviderIdParam
-      );
+      event_types = ownedOnly
+        ? filterEventTypesOwnedByServiceProvider(
+            event_types,
+            serviceProviderIdParam
+          )
+        : filterEventTypesForServiceProvider(
+            event_types,
+            serviceProviderIdParam
+          );
     } else if (role === ROLE_SERVICE_PROVIDER) {
+      // Personal ETs the SP owns, plus admin/owner ETs they host via
+      // service_provider_ids or shared departments (when hosts are unrestricted).
+      const workspaceId = Number(user.user_metadata?.workspace_id);
+      const userDeptIds = new Set<number>();
+      if (Number.isFinite(workspaceId) && workspaceId > 0) {
+        const { data: dept_rows } = await supabase
+          .from('user_departments')
+          .select('department_id')
+          .eq('workspace_id', workspaceId)
+          .eq('user_id', user.id);
+        for (const row of dept_rows ?? []) {
+          const n = Number(row.department_id);
+          if (Number.isInteger(n) && n > 0) userDeptIds.add(n);
+        }
+      }
       event_types = event_types.filter(
-        (row: { owner_id?: string | null }) => row.owner_id === user.id
+        (row: {
+          owner_id?: string | null;
+          service_provider_ids?: unknown;
+          department_id?: string | number | null;
+          department_ids?: unknown;
+        }) => {
+          if (row.owner_id === user.id) return true;
+          const explicit = eventTypeExplicitProviderIds(row);
+          if (explicit.length > 0) return explicit.includes(user.id);
+          if (userDeptIds.size === 0) return false;
+          return eventTypeAssignedDepartmentIds(row).some((id) =>
+            userDeptIds.has(Number(id))
+          );
+        }
       );
     }
     const event_type_ids = event_types
@@ -549,7 +735,9 @@ export async function POST(req: NextRequest) {
       status,
       owner_id,
       department_id,
+      department_ids,
       service_id,
+      service_ids,
       service_provider_ids,
     } = body;
 
@@ -639,10 +827,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: ownerResult.message }, { status: 400 });
     }
 
-    const assignment = await resolveEventTypeDepartmentAndService(
+    const assignment = await resolveEventTypeDepartmentsAndServices(
       supabase,
       wid,
+      department_ids,
       department_id,
+      service_ids,
       service_id
     );
     if (!assignment.ok) {
@@ -653,10 +843,19 @@ export async function POST(req: NextRequest) {
     if (!providerIdsParsed.ok) {
       return NextResponse.json({ error: providerIdsParsed.message }, { status: 400 });
     }
-    const providersAssigned = await assert_providers_assigned_to_service(
+    const linked = await ensure_providers_linked_to_services(
       supabase,
       wid,
-      assignment.service_id,
+      assignment.service_ids,
+      providerIdsParsed.value
+    );
+    if (!linked.ok) {
+      return NextResponse.json({ error: linked.message }, { status: 400 });
+    }
+    const providersAssigned = await assert_providers_assigned_to_services(
+      supabase,
+      wid,
+      assignment.service_ids,
       providerIdsParsed.value
     );
     if (!providersAssigned.ok) {
@@ -689,7 +888,9 @@ export async function POST(req: NextRequest) {
         location_type: locationParsed.value,
         location_value: null,
         department_id: assignment.department_id,
+        department_ids: assignment.department_ids,
         service_id: assignment.service_id,
+        service_ids: assignment.service_ids,
         service_provider_ids: providerIdsParsed.value,
         is_public: publicFlag,
         status: statusFlag,
@@ -764,7 +965,9 @@ export async function PATCH(req: NextRequest) {
       status,
       owner_id,
       department_id,
+      department_ids,
       service_id,
+      service_ids,
       service_provider_ids,
     } = body;
 
@@ -860,10 +1063,12 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: ownerResult.message }, { status: 400 });
     }
 
-    const assignment = await resolveEventTypeDepartmentAndService(
+    const assignment = await resolveEventTypeDepartmentsAndServices(
       supabase,
       wid,
+      department_ids,
       department_id,
+      service_ids,
       service_id
     );
     if (!assignment.ok) {
@@ -874,10 +1079,19 @@ export async function PATCH(req: NextRequest) {
     if (!providerIdsParsed.ok) {
       return NextResponse.json({ error: providerIdsParsed.message }, { status: 400 });
     }
-    const providersAssigned = await assert_providers_assigned_to_service(
+    const linked = await ensure_providers_linked_to_services(
       supabase,
       wid,
-      assignment.service_id,
+      assignment.service_ids,
+      providerIdsParsed.value
+    );
+    if (!linked.ok) {
+      return NextResponse.json({ error: linked.message }, { status: 400 });
+    }
+    const providersAssigned = await assert_providers_assigned_to_services(
+      supabase,
+      wid,
+      assignment.service_ids,
       providerIdsParsed.value
     );
     if (!providersAssigned.ok) {
@@ -886,9 +1100,21 @@ export async function PATCH(req: NextRequest) {
 
     const { data: beforeEventType } = await supabase
       .from('event_types')
-      .select('id,title,internal_label,event_type_format,capacity_per_slot,availability_mode,recurrence,allow_waitlist,min_booking_notice_minutes,max_booking_window_days,allow_reschedule,allow_cancellation,duration_minutes,buffer_before,buffer_after,location_type,department_id,service_id,service_provider_ids,is_public,status,owner_id,settings')
+      .select('id,title,internal_label,event_type_format,capacity_per_slot,availability_mode,recurrence,allow_waitlist,min_booking_notice_minutes,max_booking_window_days,allow_reschedule,allow_cancellation,duration_minutes,buffer_before,buffer_after,location_type,department_id,department_ids,service_id,service_ids,service_provider_ids,is_public,status,owner_id,settings')
       .eq('id', id)
       .single();
+
+    if (
+      user.user_metadata?.role === ROLE_SERVICE_PROVIDER &&
+      user.user_metadata?.is_workspace_owner !== true &&
+      beforeEventType?.owner_id &&
+      beforeEventType.owner_id !== user.id
+    ) {
+      return NextResponse.json(
+        { error: 'You can only edit your own event types.' },
+        { status: 403 }
+      );
+    }
 
     const updatePayload: Record<string, unknown> = {
       title: title.trim(),
@@ -908,7 +1134,9 @@ export async function PATCH(req: NextRequest) {
       buffer_after: bufferAfterPatch.value,
       location_type: locationPatch.value,
       department_id: assignment.department_id,
+      department_ids: assignment.department_ids,
       service_id: assignment.service_id,
+      service_ids: assignment.service_ids,
       service_provider_ids: providerIdsParsed.value,
       is_public: publicPatch,
       status: statusFlag,
@@ -1021,9 +1249,21 @@ export async function DELETE(req: NextRequest) {
 
     const { data: beforeEventType } = await supabase
       .from('event_types')
-      .select('id,title')
+      .select('id,title,owner_id')
       .eq('id', id)
       .single();
+
+    if (
+      user.user_metadata?.role === ROLE_SERVICE_PROVIDER &&
+      user.user_metadata?.is_workspace_owner !== true &&
+      beforeEventType?.owner_id &&
+      beforeEventType.owner_id !== user.id
+    ) {
+      return NextResponse.json(
+        { error: 'You can only delete your own event types.' },
+        { status: 403 }
+      );
+    }
 
     // RLS automatically filters by workspace_id and owner_id from JWT
     const { error } = await supabase

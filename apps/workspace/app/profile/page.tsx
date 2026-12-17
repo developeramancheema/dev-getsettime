@@ -40,6 +40,8 @@ export default function ProfileCreative({ }) {
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
+  const [photoCleared, setPhotoCleared] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
@@ -112,6 +114,7 @@ export default function ProfileCreative({ }) {
     setProfileImage(avatarUrl);
     setSelectedImageFile(null);
     setSelectedImagePreview(null);
+    setPhotoCleared(false);
     setShowPublic(metadata.show_public_profile !== false);
     // Only re-init when the authenticated user id changes — not on TOKEN_REFRESHED / USER_UPDATED
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,6 +156,7 @@ export default function ProfileCreative({ }) {
       reader.onloadend = () => {
         setSelectedImageFile(file);
         setSelectedImagePreview((reader.result as string) || null);
+        setPhotoCleared(false);
         setIsUploading(false);
       };
       reader.readAsDataURL(file);
@@ -410,6 +414,7 @@ export default function ProfileCreative({ }) {
           profile_link: form.link,
           show_public_profile: showPublic,
           avatar_url: avatarUrl,
+          ...(photoCleared && !avatarUrl ? { picture: null } : {}),
           department_ids,
           departments: department_numbers,
           service_ids,
@@ -423,6 +428,7 @@ export default function ProfileCreative({ }) {
       setProfileImage(avatarUrl);
       setSelectedImageFile(null);
       setSelectedImagePreview(null);
+      setPhotoCleared(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
@@ -484,6 +490,74 @@ export default function ProfileCreative({ }) {
     setSelectedImagePreview(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveProfilePhoto = async () => {
+    if (!user || isUploading || isSaving || isRemovingPhoto) return;
+
+    const hasSavedPhoto = Boolean(profileImage);
+    const hasPendingPhoto = Boolean(selectedImageFile || selectedImagePreview);
+    if (!hasSavedPhoto && !hasPendingPhoto) return;
+
+    const clearPendingPhoto = () => {
+      setSelectedImageFile(null);
+      setSelectedImagePreview(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    };
+
+    if (!hasSavedPhoto) {
+      clearPendingPhoto();
+      return;
+    }
+
+    setIsRemovingPhoto(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch("/api/profile/avatar", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result?.error || "Failed to remove profile photo.");
+      }
+
+      const currentMetadata = (user.user_metadata ?? {}) as Record<string, unknown>;
+      const { error: updateError } = await supabase.auth.updateUser({
+        data: {
+          ...currentMetadata,
+          avatar_url: null,
+          picture: null,
+        },
+      });
+      if (updateError) {
+        throw new Error(updateError.message || "Failed to remove profile photo.");
+      }
+
+      setProfileImage(null);
+      setPhotoCleared(true);
+      clearPendingPhoto();
+
+      const workspaceId =
+        typeof currentMetadata.workspace_id === "number" ||
+        typeof currentMetadata.workspace_id === "string"
+          ? currentMetadata.workspace_id
+          : null;
+      writeCachedProfileImage(null, user.id, workspaceId);
+      toast.success("Photo removed successfully.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to remove profile photo.";
+      toast.error(message);
+    } finally {
+      setIsRemovingPhoto(false);
     }
   };
 
@@ -576,7 +650,7 @@ export default function ProfileCreative({ }) {
                 <div className="col-span-6 sm:col-span-1 xl:col-span-6 basis-1/2 bg-white rounded-2xl shadow-xl p-4 border border-gray-100">
                     <div className="flex items-center gap-4 text-center">
                       <div className="relative inline-block">
-                          <div className={`w-22 h-22 rounded-full ${ selectedImagePreview || profileImage ? "bg-gray-100" : "bg-gradient-to-br  from-indigo-500 to-purple-600" } grid place-items-center text-4xl font-bold text-white shadow-2xl transition-all duration-300 hover:scale-105 cursor-pointer overflow-hidden`} onClick={() => fileInputRef.current?.click()}>
+                          <div className={`w-22 h-22 rounded-full ${ selectedImagePreview || profileImage ? "bg-gray-100" : "bg-gradient-to-br  from-indigo-500 to-purple-600" } grid place-items-center text-4xl font-bold text-white shadow-2xl transition-all duration-300 hover:scale-105 cursor-pointer overflow-hidden`} onClick={() => { if (!isRemovingPhoto && !isSaving) fileInputRef.current?.click(); }}>
                           {selectedImagePreview || profileImage ? (
                               <img src={selectedImagePreview || profileImage || ""} alt="Profile" className="w-full h-full object-cover"/>
                           ) : (
@@ -599,10 +673,27 @@ export default function ProfileCreative({ }) {
                           </div> */}
                       </div>
                       <div>
-                        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden"/>
-                        <button onClick={() => fileInputRef.current?.click()} className="w-full px-4 py-2 border-2 border-dashed border-gray-300 rounded-xl text-gray-600 hover:border-indigo-500 hover:text-indigo-600 transition  font-medium">
+                        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} disabled={isUploading || isRemovingPhoto || isSaving} className="hidden"/>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploading || isRemovingPhoto || isSaving}
+                            className="px-4 py-2 border-2 border-dashed border-gray-300 rounded-xl text-gray-600 hover:border-indigo-500 hover:text-indigo-600 transition font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                          >
                             Change Photo
-                        </button>
+                          </button>
+                          {selectedImagePreview || profileImage ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveProfilePhoto()}
+                              disabled={isUploading || isRemovingPhoto || isSaving}
+                              className="text-sm font-medium text-red-500 transition hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {isRemovingPhoto ? "Removing…" : "Remove photo"}
+                            </button>
+                          ) : null}
+                        </div>
                         <p className="text-xs text-gray-500 mt-2">JPG, PNG, GIF, or WebP. Max size 5MB</p>
                         {selectedImageFile && (
                           <p className="text-xs text-amber-600 mt-2">

@@ -233,8 +233,23 @@ export default function EventTypes() {
   const user_role =
     typeof user?.user_metadata?.role === "string" ? user.user_metadata.role : "";
   const isStaffUser = user_role === ROLE_STAFF;
+  const is_logged_in_service_provider =
+    user_role === ROLE_SERVICE_PROVIDER &&
+    user?.user_metadata?.is_workspace_owner !== true;
   const can_assign_event_type_owner =
     user_role === ROLE_WORKSPACE_ADMIN || user_role === ROLE_MANAGER;
+
+  const event_type_is_personal = useCallback(
+    (item: { owner_id?: string | null }) =>
+      Boolean(user?.id && item.owner_id && item.owner_id === user.id),
+    [user?.id]
+  );
+
+  const event_type_is_read_only_for_viewer = useCallback(
+    (item: { owner_id?: string | null }) =>
+      is_logged_in_service_provider && !event_type_is_personal(item),
+    [event_type_is_personal, is_logged_in_service_provider]
+  );
   const [items, setItems] = useState<EventType[]>([]);
   const [totalBookings, setTotalBookings] = useState<number>(0);
   const [loading, setLoading] = useState(true);
@@ -371,7 +386,9 @@ export default function EventTypes() {
       service_provider_id: default_service_provider_id_for_new_form,
       service_provider_ids: [],
       department_id: "",
+      department_ids: [],
       service_id: "",
+      service_ids: [],
     };
   }, [build_settings_derived_form_fields, default_service_provider_id_for_new_form]);
 
@@ -404,7 +421,9 @@ export default function EventTypes() {
     service_provider_id: "",
     service_provider_ids: [],
     department_id: "",
+    department_ids: [],
     service_id: "",
+    service_ids: [],
   }));
 
   useEffect(() => {
@@ -636,7 +655,19 @@ export default function EventTypes() {
         is_public: form.is_public,
         status: form.status,
         department_id: form.department_id.trim() || null,
+        department_ids:
+          form.department_ids?.length > 0
+            ? form.department_ids.map((id) => Number(id)).filter((n) => Number.isFinite(n))
+            : form.department_id.trim()
+              ? [Number(form.department_id)]
+              : [],
         service_id: form.service_id.trim() || null,
+        service_ids:
+          form.service_ids?.length > 0
+            ? form.service_ids
+            : form.service_id.trim()
+              ? [form.service_id.trim()]
+              : [],
         service_provider_ids: form.service_provider_ids,
         ...(can_assign_event_type_owner && {
           owner_id: form.service_provider_id.trim() || null,
@@ -684,6 +715,7 @@ export default function EventTypes() {
 
   const handleEdit = (item: EventType) => {
     if (isStaffUser) return;
+    if (event_type_is_read_only_for_viewer(item)) return;
     setShowForm(false);
     setFormError(null);
     setEditingId(item.id);
@@ -692,6 +724,8 @@ export default function EventTypes() {
 
   const handleDeleteClick = (id: number) => {
     if (isStaffUser) return;
+    const target = items.find((row) => row.id === id);
+    if (target && event_type_is_read_only_for_viewer(target)) return;
     setDeleteConfirmId(id);
   };
 
@@ -768,6 +802,7 @@ export default function EventTypes() {
 
   const handleDuplicate = async (item: EventType) => {
     if (isStaffUser) return;
+    if (event_type_is_read_only_for_viewer(item)) return;
     try {
       const { session } = await getWorkspaceSession();
       if (!session?.access_token) {
@@ -1072,6 +1107,9 @@ export default function EventTypes() {
       ),
       avatar_url: provider.avatar_url?.trim() || null,
       role_label: "Service provider",
+      department_ids: Array.isArray(provider.departments)
+        ? provider.departments.map((id) => Number(id)).filter((n) => Number.isFinite(n))
+        : [],
     }));
 
     const selected_id = form.service_provider_id.trim();
@@ -1439,6 +1477,8 @@ export default function EventTypes() {
                     get_status_label={event_type_status_label}
                     owner_names_by_id={owner_names_by_id}
                     show_owner_labels={show_owner_labels}
+                    show_ownership_tags={is_logged_in_service_provider}
+                    current_user_id={user?.id ?? null}
                     selected_ids={selected_ids}
                     on_toggle_select={toggle_select_row}
                     show_actions={!isStaffUser}
@@ -1460,6 +1500,7 @@ export default function EventTypes() {
                     }}
                     on_row_click={(item) => {
                       if (isStaffUser) return;
+                      if (event_type_is_read_only_for_viewer(item)) return;
                       handleEdit(item as EventType);
                     }}
                   />
@@ -1519,16 +1560,19 @@ export default function EventTypes() {
                                 ? 10
                                 : 1;
                           const selected = selected_ids.has(item.id);
+                          const is_personal = event_type_is_personal(item);
+                          const is_read_only =
+                            event_type_is_read_only_for_viewer(item);
                           return (
                             <tr
                               key={item.id}
                               onClick={() => {
-                                if (isStaffUser) return;
+                                if (isStaffUser || is_read_only) return;
                                 handleEdit(item);
                               }}
                               className={cn(
                                 "transition hover:bg-slate-50",
-                                !isStaffUser && "cursor-pointer"
+                                !isStaffUser && !is_read_only && "cursor-pointer"
                               )}
                             >
                               <td
@@ -1554,9 +1598,23 @@ export default function EventTypes() {
                                     <CalendarDays className="h-4 w-4" />
                                   </div>
                                   <div className="min-w-0">
-                                    <p className="font-semibold text-slate-900">
-                                      {item.title}
-                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="font-semibold text-slate-900">
+                                        {item.title}
+                                      </p>
+                                      {is_logged_in_service_provider ? (
+                                        <span
+                                          className={cn(
+                                            "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                            is_personal
+                                              ? "bg-violet-50 text-violet-700 border border-violet-200"
+                                              : "bg-amber-50 text-amber-700 border border-amber-200"
+                                          )}
+                                        >
+                                          {is_personal ? "Personal" : "Owner"}
+                                        </span>
+                                      ) : null}
+                                    </div>
                                     {short_description ? (
                                       <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
                                         {short_description}
@@ -1611,6 +1669,7 @@ export default function EventTypes() {
                                       open={open_menu_id === item.id}
                                       copy_disabled={loadingSlug || !item.slug}
                                       copy_copied={copiedId === item.id}
+                                      read_only={is_read_only}
                                       on_toggle={() =>
                                         set_open_menu_id((prev) =>
                                           prev === item.id ? null : item.id

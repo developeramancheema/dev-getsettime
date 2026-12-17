@@ -15,15 +15,19 @@ export type event_type_created_service = {
   id: string;
   name: string;
   department_id: number | null;
+  department_ids?: number[] | null;
 };
 
 export type EventTypeAddServicePanelProps = {
-  /** Department the new service is created in; rendered read-only. */
-  department: service_department_option;
+  /**
+   * Departments already selected on the event type. User picks one or more of
+   * these when creating a service (no autofill of the first).
+   */
+  departments: readonly service_department_option[];
   /** Services already loaded by the event type form, for duplicate-name checks. */
   existing_services: readonly service_name_record[];
   on_close: () => void;
-  on_created: (created: event_type_created_service) => void | Promise<void>;
+  on_created: (created: event_type_created_service[]) => void | Promise<void>;
 };
 
 /**
@@ -31,7 +35,7 @@ export type EventTypeAddServicePanelProps = {
  * panel is open so the consultant lookups are not fetched otherwise.
  */
 export function EventTypeAddServicePanel({
-  department,
+  departments,
   existing_services,
   on_close,
   on_created,
@@ -40,13 +44,17 @@ export function EventTypeAddServicePanel({
   const { resolve, loading } = useServiceDepartmentDoctors();
 
   const handle_saved = useCallback(
-    async ({ service }: service_form_saved_result) => {
+    async ({ service, services }: service_form_saved_result) => {
       set_error_message(null);
-      await on_created({
-        id: service.id,
-        name: service.name,
-        department_id: service.department_id,
-      });
+      const rows = services?.length ? services : [service];
+      await on_created(
+        rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          department_id: row.department_id,
+          department_ids: row.department_ids ?? null,
+        }))
+      );
     },
     [on_created]
   );
@@ -54,10 +62,10 @@ export function EventTypeAddServicePanel({
   return (
     <ServiceFormPanel
       mode="add"
-      departments={[department]}
+      departments={[...departments]}
       existing_services={existing_services}
-      initial_department_id={department.id}
-      lock_department
+      initial_department_id={null}
+      multi_department_select
       resolve_department_doctors={resolve}
       doctors_loading={loading}
       error_message={error_message}

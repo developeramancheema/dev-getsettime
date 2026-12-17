@@ -252,10 +252,7 @@ function formatWeeklyBookingsLabel(count: number): string {
 
 export default function TeamMembersPage() {
   const { user: currentUser } = useAuth();
-  const {
-    workspaceProfessionLabel,
-    workspaceAdminProfessionsId,
-  } = useWorkspaceSettings();
+  const { workspaceProfessionLabel } = useWorkspaceSettings();
   const currentUserRole =
     (currentUser?.user_metadata?.role as string | undefined) ?? null;
   const currentUserIsOwner =
@@ -301,7 +298,6 @@ export default function TeamMembersPage() {
     departments: [] as number[],
   });
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  const [providerCatalogNames, setProviderCatalogNames] = useState<string[]>([]);
   const [providerSelectedDepartmentNames, setProviderSelectedDepartmentNames] = useState<string[]>([]);
   const [providerInviteUrl, setProviderInviteUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -458,32 +454,13 @@ export default function TeamMembersPage() {
     }
   };
 
-  const loadProviderCatalogDepartments = async () => {
-    try {
-      const { session } = await getWorkspaceSession();
-      if (!session) return;
-
-      const headers = { Authorization: `Bearer ${session.access_token}` };
-      const catalogId = workspaceAdminProfessionsId;
-      if (catalogId == null || !Number.isFinite(Number(catalogId))) {
-        setProviderCatalogNames([]);
-        return;
-      }
-
-      const catRes = await fetch(
-        `/api/catalog/departments?profession_id=${encodeURIComponent(String(catalogId))}`,
-        { headers }
-      );
-      if (catRes.ok) {
-        const catBody = (await catRes.json()) as { departments?: string[] };
-        setProviderCatalogNames(
-          Array.isArray(catBody.departments) ? catBody.departments : []
-        );
-      }
-    } catch (err) {
-      console.error("Error loading provider catalog departments:", err);
-    }
-  };
+  const providerWorkspaceDepartmentNames = useMemo(
+    () =>
+      departments
+        .map((department) => department.name.trim())
+        .filter(Boolean),
+    [departments]
+  );
 
   const handleNewMember = () => {
     if (showProviderLimitUpgrade()) return;
@@ -503,7 +480,7 @@ export default function TeamMembersPage() {
     setProviderInviteUrl(null);
     setShowInviteForm(false);
     setShowMemberForm(true);
-    void loadProviderCatalogDepartments();
+    void fetchDepartments();
   };
 
   const handleInviteMember = () => {
@@ -1462,7 +1439,7 @@ export default function TeamMembersPage() {
         open={showMemberForm && !editingMember}
         loading={loading}
         professionLabel={workspaceProfessionLabel ?? null}
-        catalogDepartmentNames={providerCatalogNames}
+        catalogDepartmentNames={providerWorkspaceDepartmentNames}
         selectedDepartmentNames={providerSelectedDepartmentNames}
         memberFormData={memberFormData}
         inviteUrl={providerInviteUrl}

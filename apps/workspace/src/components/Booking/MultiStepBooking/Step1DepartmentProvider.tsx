@@ -101,10 +101,11 @@ export function Step1DepartmentProvider({
 
   const handleSelectDepartment = useCallback(
     (dept: Department) => {
+      if (selectedDepartment?.id === dept.id) return;
       onSelectDepartment(dept);
       setPendingGuide('provider');
     },
-    [onSelectDepartment],
+    [onSelectDepartment, selectedDepartment?.id],
   );
 
   const handleSelectProvider = useCallback(

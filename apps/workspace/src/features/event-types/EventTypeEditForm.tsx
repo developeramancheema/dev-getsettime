@@ -74,7 +74,9 @@ type event_type_record = {
   buffer_after: number | null;
   location_type: string | null;
   department_id?: number | null;
+  department_ids?: number[] | null;
   service_id?: string | null;
+  service_ids?: string[] | null;
   service_provider_ids?: string[] | null;
   is_public: boolean | null;
   status?: string | null;
@@ -133,7 +135,9 @@ export function EventTypeEditForm({
     service_provider_id: "",
     service_provider_ids: [],
     department_id: "",
+    department_ids: [],
     service_id: "",
+    service_ids: [],
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [slug_error, set_slug_error] = useState<string | null>(null);
@@ -295,11 +299,27 @@ export function EventTypeEditForm({
             service_provider_ids: Array.isArray(item.service_provider_ids)
               ? item.service_provider_ids.map((id) => String(id))
               : [],
+            department_ids: Array.isArray(item.department_ids) && item.department_ids.length > 0
+              ? item.department_ids.map((id) => String(id))
+              : item.department_id != null && Number.isFinite(Number(item.department_id))
+                ? [String(item.department_id)]
+                : [],
             department_id:
               item.department_id != null && Number.isFinite(Number(item.department_id))
                 ? String(item.department_id)
+                : Array.isArray(item.department_ids) && item.department_ids[0] != null
+                  ? String(item.department_ids[0])
+                  : "",
+            service_ids: Array.isArray(item.service_ids) && item.service_ids.length > 0
+              ? item.service_ids.map((id) => String(id))
+              : item.service_id
+                ? [String(item.service_id)]
+                : [],
+            service_id: item.service_id
+              ? String(item.service_id)
+              : Array.isArray(item.service_ids) && item.service_ids[0]
+                ? String(item.service_ids[0])
                 : "",
-            service_id: item.service_id ? String(item.service_id) : "",
           });
           set_load_state({ status: "ready", item });
         }
@@ -401,6 +421,9 @@ export function EventTypeEditForm({
       ),
       avatar_url: provider.avatar_url?.trim() || null,
       role_label: "Service provider",
+      department_ids: Array.isArray(provider.departments)
+        ? provider.departments.map((id) => Number(id)).filter((n) => Number.isFinite(n))
+        : [],
     }));
 
     const selected_id = form.service_provider_id.trim();
@@ -535,7 +558,19 @@ export function EventTypeEditForm({
         is_public: form.is_public,
         status: form.status,
         department_id: form.department_id.trim() || null,
+        department_ids:
+          form.department_ids?.length > 0
+            ? form.department_ids.map((id) => Number(id)).filter((n) => Number.isFinite(n))
+            : form.department_id.trim()
+              ? [Number(form.department_id)]
+              : [],
         service_id: form.service_id.trim() || null,
+        service_ids:
+          form.service_ids?.length > 0
+            ? form.service_ids
+            : form.service_id.trim()
+              ? [form.service_id.trim()]
+              : [],
         service_provider_ids: form.service_provider_ids,
         ...(can_assign_event_type_owner && {
           owner_id: form.service_provider_id.trim() || null,
