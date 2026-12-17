@@ -55,6 +55,10 @@ import type {
   service_status,
 } from "@/src/features/services/service_records";
 import { useServiceDepartmentDoctors } from "@/src/features/services/useServiceDepartmentDoctors";
+import {
+  serviceAssignedDepartmentIds,
+  serviceBelongsToDepartment,
+} from "@/src/utils/serviceDepartmentIds";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import ScreenGate from "@/src/components/ScreenGate";
@@ -152,7 +156,9 @@ export default function ServicesPage() {
 
   const currentUserRole =
     (user?.user_metadata?.role as string | undefined) ?? null;
-  const isLoggedInServiceProvider = currentUserRole === "service_provider";
+  const isLoggedInServiceProvider =
+    currentUserRole === "service_provider" &&
+    user?.user_metadata?.is_workspace_owner !== true;
   const isStaffUser = currentUserRole === "staff";
   const currentUserId = user?.id ?? null;
 
@@ -364,41 +370,74 @@ export default function ServicesPage() {
     [departments, selectedDepartmentId]
   );
 
+  const serviceIsAssignedToCurrentProvider = useCallback(
+    (service: Service) =>
+      Boolean(
+        currentUserId &&
+          (service.meta_data?.service_providers ?? []).some(
+            (provider) => provider.id === currentUserId
+          )
+      ),
+    [currentUserId]
+  );
+
+  const serviceIsPersonalForViewer = useCallback(
+    (service: Service) =>
+      Boolean(currentUserId && service.created_by && service.created_by === currentUserId),
+    [currentUserId]
+  );
+
+  const serviceIsReadOnlyForViewer = useCallback(
+    (service: Service) =>
+      isLoggedInServiceProvider && !serviceIsPersonalForViewer(service),
+    [isLoggedInServiceProvider, serviceIsPersonalForViewer]
+  );
+
   const scopedServices = useMemo(() => {
     if (!isLoggedInServiceProvider) return services;
-    return services.filter(
-      (s) =>
-        s.department_id != null &&
-        assignedDeptIdsForCurrentProvider.has(Number(s.department_id))
-    );
-  }, [services, isLoggedInServiceProvider, assignedDeptIdsForCurrentProvider]);
+    return services.filter((s) => {
+      const inAssignedDepartment = serviceAssignedDepartmentIds(s).some((id) =>
+        assignedDeptIdsForCurrentProvider.has(id)
+      );
+      if (!inAssignedDepartment) return false;
+      return (
+        serviceIsAssignedToCurrentProvider(s) || serviceIsPersonalForViewer(s)
+      );
+    });
+  }, [
+    services,
+    isLoggedInServiceProvider,
+    assignedDeptIdsForCurrentProvider,
+    serviceIsAssignedToCurrentProvider,
+    serviceIsPersonalForViewer,
+  ]);
 
   const allDepartmentServices = useMemo(() => {
     if (selectedDepartmentId == null) return scopedServices;
-    return scopedServices.filter(
-      (s) => Number(s.department_id) === selectedDepartmentId
+    return scopedServices.filter((s) =>
+      serviceBelongsToDepartment(s, selectedDepartmentId)
     );
   }, [scopedServices, selectedDepartmentId]);
 
   const getServiceDepartmentName = useCallback(
     (service: Service): string => {
+      const names = serviceAssignedDepartmentIds(service)
+        .map((id) => departments.find((d) => d.id === id)?.name)
+        .filter((name): name is string => Boolean(name));
+      if (names.length > 0) return names.join(", ");
       const rel = service.departments;
       if (Array.isArray(rel) && rel[0]?.name) return rel[0].name;
       if (rel && !Array.isArray(rel) && rel.name) return rel.name;
-      const dept = departments.find(
-        (d) => d.id === Number(service.department_id)
-      );
-      return dept?.name ?? "—";
+      return "—";
     },
     [departments]
   );
 
   const getServiceDepartment = useCallback(
     (service: Service): Department | null => {
-      if (service.department_id == null) return null;
-      return (
-        departments.find((d) => d.id === Number(service.department_id)) ?? null
-      );
+      const first_id = serviceAssignedDepartmentIds(service)[0];
+      if (first_id == null) return null;
+      return departments.find((d) => d.id === first_id) ?? null;
     },
     [departments]
   );
@@ -572,7 +611,7 @@ export default function ServicesPage() {
   );
 
   const openEditService = (service: Service) => {
-    if (isStaffUser) return;
+    if (isStaffUser || serviceIsReadOnlyForViewer(service)) return;
     setEditServiceId(service.id);
     setShowAddDepartmentPanel(false);
     setShowAddServiceModal(false);
@@ -584,13 +623,34 @@ export default function ServicesPage() {
     service,
     assignments_synced,
   }: service_form_saved_result) => {
+    if (isLoggedInServiceProvider && currentUserId && !showEditServiceModal) {
+      const alreadyAssigned = (service.meta_data?.service_providers ?? []).some(
+        (provider) => provider.id === currentUserId
+      );
+      if (!alreadyAssigned) {
+        const token = await getAuthToken();
+        if (token) {
+          await fetch("/api/user-services", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              user_id: currentUserId,
+              service_id: service.id,
+            }),
+          });
+        }
+      }
+    }
     toast.success(
       showEditServiceModal
         ? `"${service.name}" updated successfully.`
         : `"${service.name}" added successfully.`
     );
 
-    if (assignments_synced) {
+    if (assignments_synced || (isLoggedInServiceProvider && !showEditServiceModal)) {
       await refreshServiceAssignments();
     } else {
       setServices((prev) => {
@@ -605,6 +665,7 @@ export default function ServicesPage() {
   };
 
   const handleToggleServiceStatus = async (service: Service) => {
+    if (serviceIsReadOnlyForViewer(service)) return;
     const nextStatus: ServiceStatus =
       service.status === "active" ? "private" : "active";
 
@@ -623,7 +684,7 @@ export default function ServicesPage() {
   };
 
   const handleDeleteServiceConfirm = async () => {
-    if (!serviceToDelete) return;
+    if (!serviceToDelete || serviceIsReadOnlyForViewer(serviceToDelete)) return;
     const id = serviceToDelete.id;
     const deletedName = serviceToDelete.name;
     setBusyAction(true);
@@ -1164,16 +1225,19 @@ export default function ServicesPage() {
                           const assigned = service.meta_data?.service_providers ?? [];
                           const deptName = getServiceDepartmentName(service);
                           const serviceDepartment = getServiceDepartment(service);
+                          const isReadOnly = serviceIsReadOnlyForViewer(service);
+                          const canEditRow = showRowActions && !isReadOnly;
+                          const isPersonal = serviceIsPersonalForViewer(service);
                           return (
                             <tr
                               key={service.id}
                               onClick={() => {
-                                if (!showRowActions) return;
+                                if (!canEditRow) return;
                                 openEditService(service);
                               }}
                               className={classNames(
                                 "transition hover:bg-slate-50 border border-slate-100 last:border-b-0 border-b border-slate-100",
-                                showRowActions && "cursor-pointer"
+                                canEditRow && "cursor-pointer"
                               )}
                             >
                               <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Department">
@@ -1192,9 +1256,23 @@ export default function ServicesPage() {
                                 )}
                               </td>
                               <td className="text-sm px-6 py-5 align-middle border-b border-slate-100" data-label="Service">
-                                <p className="text-sm font-semibold text-slate-900">
-                                  {service.name}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {service.name}
+                                  </p>
+                                  {isLoggedInServiceProvider ? (
+                                    <span
+                                      className={classNames(
+                                        "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                        isPersonal
+                                          ? "border border-violet-200 bg-violet-50 text-violet-700"
+                                          : "border border-amber-200 bg-amber-50 text-amber-700"
+                                      )}
+                                    >
+                                      {isPersonal ? "Personal" : "Owner"}
+                                    </span>
+                                  ) : null}
+                                </div>
                                 {service.price != null && (
                                   <p className="mt-0.5 text-sm text-slate-600">
                                     {formatCurrency(service.price, currencySign)}
@@ -1265,6 +1343,11 @@ export default function ServicesPage() {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-end gap-2">
+                                    {isReadOnly ? (
+                                      <span className="text-xs font-medium text-slate-400">
+                                        View only
+                                      </span>
+                                    ) : (
                                     <PortalActionsMenu
                                       open={rowMenuId === service.id}
                                       onToggle={() =>
@@ -1310,6 +1393,7 @@ export default function ServicesPage() {
                                         Delete
                                       </button>
                                     </PortalActionsMenu>
+                                    )}
                                   </div>
                                 </td>
                               ) : null}
@@ -1376,18 +1460,21 @@ export default function ServicesPage() {
                       : serviceStatusLabel(service.status);
                   const eventTypeFormat =
                     eventTypeFormatByServiceId[service.id] ?? null;
+                  const isReadOnly = serviceIsReadOnlyForViewer(service);
+                  const canEditRow = showRowActions && !isReadOnly;
+                  const isPersonal = serviceIsPersonalForViewer(service);
 
                   return (
                     <div key={service.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)]">
                       <div
-                        role={showRowActions ? "button" : undefined}
-                        tabIndex={showRowActions ? 0 : undefined}
+                        role={canEditRow ? "button" : undefined}
+                        tabIndex={canEditRow ? 0 : undefined}
                         onClick={() => {
-                          if (!showRowActions) return;
+                          if (!canEditRow) return;
                           openEditService(service);
                         }}
                         onKeyDown={(e) => {
-                          if (!showRowActions) return;
+                          if (!canEditRow) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             openEditService(service);
@@ -1395,7 +1482,7 @@ export default function ServicesPage() {
                         }}
                         className={classNames(
                           "flex w-full items-start gap-3 text-left",
-                          showRowActions ? "cursor-pointer" : "cursor-default"
+                          canEditRow ? "cursor-pointer" : "cursor-default"
                         )}
                       >
                         <div className="w-full flex justify-between">
@@ -1408,9 +1495,23 @@ export default function ServicesPage() {
                                   {/* <span className={classNames( "text-sm sm:text-md font-bold", wrap )}>{service.name.charAt(0).toUpperCase()}</span> */}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-bold text-slate-900">
-                                    {service.name}
-                                  </p>
+                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <p className="truncate text-sm font-bold text-slate-900">
+                                      {service.name}
+                                    </p>
+                                    {isLoggedInServiceProvider ? (
+                                      <span
+                                        className={classNames(
+                                          "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                          isPersonal
+                                            ? "border border-violet-200 bg-violet-50 text-violet-700"
+                                            : "border border-amber-200 bg-amber-50 text-amber-700"
+                                        )}
+                                      >
+                                        {isPersonal ? "Personal" : "Owner"}
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500">
                                     <span className="inline-flex items-center gap-1">
                                       <Clock3 className="h-3.5 w-3.5" aria-hidden />
@@ -1525,7 +1626,7 @@ export default function ServicesPage() {
                                 onClick={(e) => e.stopPropagation()}
                                 onKeyDown={(e) => e.stopPropagation()}
                               >
-                                {showRowActions ? (
+                                {canEditRow ? (
                                   <PortalActionsMenu
                                     open={rowMenuId === `mobile-${service.id}`}
                                     onToggle={() =>
@@ -1633,9 +1734,10 @@ export default function ServicesPage() {
             key={showEditServiceModal ? `edit-${editServiceId}` : "add"}
             mode={showEditServiceModal ? "edit" : "add"}
             service={showEditServiceModal ? editingService : null}
-            departments={showEditServiceModal ? departments : departmentsForList}
+            departments={departmentsForList}
             existing_services={scopedServices}
             initial_department_id={newFormDepartmentId}
+            multi_department_select={!showEditServiceModal}
             resolve_department_doctors={doctorsForDepartmentId}
             doctors_loading={doctorPoolLoading}
             on_error={(message) => toast.error(message)}

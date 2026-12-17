@@ -331,14 +331,19 @@ async function persist_departments_for_user(
 
 /**
  * Workspace-admin default event type is created at bootstrap (before departments exist).
- * Assign the first onboarding department once step 1 has persisted departments.
+ * Assign all onboarding departments once step 1 has persisted them.
  */
 async function assign_department_to_admin_default_event_type(
   supabaseAdmin: SupabaseClient,
   workspaceId: number,
-  departmentId: number
+  departmentIds: number[]
 ): Promise<{ error: string | null }> {
-  if (!Number.isFinite(departmentId) || departmentId <= 0) {
+  const uniq = [
+    ...new Set(
+      departmentIds.filter((id) => Number.isInteger(id) && id > 0)
+    ),
+  ];
+  if (uniq.length === 0) {
     return { error: null };
   }
 
@@ -353,7 +358,10 @@ async function assign_department_to_admin_default_event_type(
 
   const { error } = await supabaseAdmin
     .from('event_types')
-    .update({ department_id: departmentId })
+    .update({
+      department_id: uniq[0]!,
+      department_ids: uniq,
+    })
     .eq('id', defaultEventId)
     .eq('workspace_id', workspaceId);
 
@@ -541,12 +549,12 @@ export async function apply_onboarding_step1(
   );
   if (deptResult.error) return { error: deptResult.error };
 
-  // Admin default event type already exists from workspace bootstrap; attach first department now.
+  // Admin default event type already exists from workspace bootstrap; attach all departments now.
   if (ctx.role === ROLE_WORKSPACE_ADMIN && deptResult.departmentIds.length > 0) {
     const assignErr = await assign_department_to_admin_default_event_type(
       supabaseAdmin,
       ctx.workspaceId,
-      deptResult.departmentIds[0]!
+      deptResult.departmentIds
     );
     if (assignErr.error) return assignErr;
   }

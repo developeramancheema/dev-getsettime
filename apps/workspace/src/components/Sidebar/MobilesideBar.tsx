@@ -8,6 +8,7 @@ import { useSubscription } from "@/src/hooks/useSubscription";
 import { formatRoleLabel, ROLE_STAFF } from "@/src/constants/roles";
 import { UserAvatar } from "@app/ui";
 import { useCurrentUserAvatar } from "@/src/hooks/useCurrentUserAvatar";
+import { useCreateBookingModal } from "@/src/providers/CreateBookingModalProvider";
 
 interface MenuItem {
   href: string;
@@ -53,9 +54,9 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
   );
 }
 
-function MenuRow({ item }: { item: MenuItem }) {
+function MenuRow({ item, onNavigate }: { item: MenuItem; onNavigate: () => void }) {
   return (
-    <Link href={item.href} className="flex items-center gap-3 border-b border-gray-100 py-2 last:border-b-0 hover:bg-gray-50/80">
+    <Link href={item.href} onClick={onNavigate} className="flex items-center gap-3 border-b border-gray-100 py-2 last:border-b-0 hover:bg-gray-50/80">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">{item.icon}</span>
       <span className="flex-1 text-sm text-gray-800">{item.label}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-neutral-600" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
@@ -65,6 +66,7 @@ function MenuRow({ item }: { item: MenuItem }) {
 
 export default function MobileSidebar() {
   const { user } = useAuth();
+  const { close: close_create_booking } = useCreateBookingModal();
   const { avatarUrl, displayName: currentUserDisplayName, email } = useCurrentUserAvatar();
   const { workspaceName, general, availability, loading: loadingSettings } = useWorkspaceSettings();
   const { data: subscription } = useSubscription();
@@ -244,7 +246,7 @@ export default function MobileSidebar() {
               className="bg-indigo-600 text-white"
             />
             <div className="min-w-0 flex-1">
-              <Link href="/settings" className="flex items-center gap-1">
+              <Link href="/settings" onClick={close_create_booking} className="flex items-center gap-1">
                 <span className="truncate text-sm font-medium text-neutral-900">{workspaceLabel}</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-neutral-600" aria-hidden="true">
                   <path d="m9 18 6-6-6-6" />
@@ -268,7 +270,7 @@ export default function MobileSidebar() {
             <p className="mb-1 text-xs font-medium uppercase text-neutral-500">{section.title}</p>
             <div className="overflow-hidden">
               {section.items.map((item) => (
-                <MenuRow key={`${section.title}-${item.label}`} item={item} />
+                <MenuRow key={`${section.title}-${item.label}`} item={item} onNavigate={close_create_booking} />
               ))}
             </div>
           </div>

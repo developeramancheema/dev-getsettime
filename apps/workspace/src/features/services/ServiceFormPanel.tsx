@@ -1,7 +1,7 @@
 "use client";
 
 import { getWorkspaceSession } from '@/src/lib/auth_session';
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LuCheck as Check,
   LuChevronDown as ChevronDown,
@@ -30,11 +30,18 @@ import {
   type service_visibility_status,
 } from "@/src/features/services/service_records";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
+import {
+  dualWriteServiceDepartmentIds,
+  serviceAssignedDepartmentIds,
+  serviceNameClashesWithDepartments,
+} from "@/src/utils/serviceDepartmentIds";
 
 export type service_form_saved_result = {
   service: service_record;
   /** False when the service was created but consultant assignments failed to sync. */
   assignments_synced: boolean;
+  /** Created or updated service rows. Multi-department save returns one shared row. */
+  services?: service_record[];
 };
 
 export type ServiceFormPanelProps = {
@@ -52,6 +59,11 @@ export type ServiceFormPanelProps = {
    * flows that create a service inside an already chosen department.
    */
   lock_department?: boolean;
+  /**
+   * Allow selecting multiple departments (chips). Does not autofill a department.
+   * Edit uses the same multi-select unless `lock_department` is set.
+   */
+  multi_department_select?: boolean;
   /** Eligible consultant pool for a department, see `useServiceDepartmentDoctors`. */
   resolve_department_doctors: (
     departmentId: number | null
@@ -82,6 +94,7 @@ export function ServiceFormPanel({
   existing_services,
   initial_department_id = null,
   lock_department = false,
+  multi_department_select = false,
   resolve_department_doctors,
   doctors_loading = false,
   error_message = null,
@@ -90,6 +103,8 @@ export function ServiceFormPanel({
   on_saved,
 }: ServiceFormPanelProps) {
   const is_edit = mode === "edit";
+  const multi_dept_select =
+    !lock_department && (multi_department_select || is_edit);
   const { general, workspaceAdminProfessionsId } = useWorkspaceSettings();
 
   const currency =
@@ -112,8 +127,23 @@ export function ServiceFormPanel({
   );
   const [department_id, set_department_id] = useState<number | null>(() => {
     if (is_edit) return service?.department_id ?? null;
+    if (multi_department_select) return null;
     return initial_department_id;
   });
+  const [department_ids, set_department_ids] = useState<number[]>(() => {
+    const allowed = new Set(departments.map((department) => department.id));
+    if (is_edit) {
+      return serviceAssignedDepartmentIds(service).filter((id) => allowed.has(id));
+    }
+    if (multi_department_select) return [];
+    return initial_department_id != null && allowed.has(initial_department_id)
+      ? [initial_department_id]
+      : [];
+  });
+  const [department_search, set_department_search] = useState("");
+  const [department_dropdown_open, set_department_dropdown_open] = useState(false);
+  const department_dropdown_ref = useRef<HTMLDivElement | null>(null);
+  const department_search_input_ref = useRef<HTMLInputElement | null>(null);
   const [status, set_status] = useState<service_visibility_status>(() =>
     is_edit && service ? service_visibility_from_status(service.status) : "active"
   );
@@ -121,7 +151,9 @@ export function ServiceFormPanel({
   const [assign_mode, set_assign_mode] = useState<service_doctor_assign_mode>(
     () => {
       if (!is_edit || !service) return "all";
-      const pool = resolve_department_doctors(service.department_id);
+      const pool = serviceAssignedDepartmentIds(service).flatMap((id) =>
+        resolve_department_doctors(id)
+      );
       const assigned_in_pool = (service.meta_data?.service_providers ?? [])
         .map((provider) => provider.id)
         .filter((id) => pool.some((doctor) => doctor.id === id));
@@ -134,7 +166,9 @@ export function ServiceFormPanel({
   const [assigned_doctor_ids, set_assigned_doctor_ids] = useState<string[]>(
     () => {
       if (!is_edit || !service) return [];
-      const pool = resolve_department_doctors(service.department_id);
+      const pool = serviceAssignedDepartmentIds(service).flatMap((id) =>
+        resolve_department_doctors(id)
+      );
       return (service.meta_data?.service_providers ?? [])
         .map((provider) => provider.id)
         .filter((id) => pool.some((doctor) => doctor.id === id));
@@ -149,10 +183,66 @@ export function ServiceFormPanel({
     [departments, department_id]
   );
 
-  const doctor_pool = useMemo(
-    () => resolve_department_doctors(department_id),
-    [resolve_department_doctors, department_id]
+  const effective_department_ids = useMemo(() => {
+    if (multi_dept_select) return department_ids;
+    return department_id != null ? [department_id] : [];
+  }, [multi_dept_select, department_ids, department_id]);
+
+  const doctor_pool = useMemo(() => {
+    const by_id = new Map<string, service_doctor_row>();
+    for (const id of effective_department_ids) {
+      for (const doctor of resolve_department_doctors(id)) {
+        by_id.set(doctor.id, doctor);
+      }
+    }
+    return [...by_id.values()];
+  }, [effective_department_ids, resolve_department_doctors]);
+
+  const selected_departments_for_multi = useMemo(
+    () => departments.filter((d) => department_ids.includes(d.id)),
+    [departments, department_ids]
   );
+
+  /** Unselected departments only, filtered by in-field search. */
+  const remaining_departments_for_multi = useMemo(() => {
+    const q = department_search.trim().toLowerCase();
+    return departments.filter((d) => {
+      if (department_ids.includes(d.id)) return false;
+      if (!q) return true;
+      return d.name.toLowerCase().includes(q);
+    });
+  }, [departments, department_ids, department_search]);
+
+  const open_department_dropdown = useCallback(() => {
+    set_department_dropdown_open(true);
+  }, []);
+
+  const close_department_dropdown = useCallback(() => {
+    set_department_dropdown_open(false);
+    set_department_search("");
+  }, []);
+
+  useEffect(() => {
+    if (!department_dropdown_open) return;
+    const on_pointer_down = (event: MouseEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (!department_dropdown_ref.current?.contains(event.target)) {
+        close_department_dropdown();
+      }
+    };
+    const on_key_down = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close_department_dropdown();
+    };
+    const timer = window.setTimeout(() => {
+      document.addEventListener("mousedown", on_pointer_down);
+      document.addEventListener("keydown", on_key_down);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("mousedown", on_pointer_down);
+      document.removeEventListener("keydown", on_key_down);
+    };
+  }, [close_department_dropdown, department_dropdown_open]);
 
   useEffect(() => {
     if (assign_mode !== "all") return;
@@ -167,11 +257,29 @@ export function ServiceFormPanel({
     set_assigned_doctor_ids(next_ids);
   }, [doctor_pool]);
 
-  const department_name = selected_department?.name?.trim() ?? "";
+  const selected_department_names = useMemo(() => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    for (const id of effective_department_ids) {
+      const name =
+        departments.find((department) => department.id === id)?.name?.trim() ??
+        "";
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+    }
+    return names;
+  }, [departments, effective_department_ids]);
+  const selected_department_names_key = selected_department_names.join("\n");
 
   useEffect(() => {
     if (is_edit) return;
-    if (!admin_professions_id || !department_name) {
+    const department_names = selected_department_names_key
+      ? selected_department_names_key.split("\n")
+      : [];
+    if (!admin_professions_id || department_names.length === 0) {
       set_suggestions([]);
       return;
     }
@@ -181,19 +289,36 @@ export function ServiceFormPanel({
       const token = await get_access_token();
       if (!token || cancelled) return;
       try {
-        const res = await fetch(
-          `/api/catalog/services?profession_id=${admin_professions_id}&department=${encodeURIComponent(
-            department_name
-          )}`,
-          { headers: { Authorization: `Bearer ${token}` } }
+        const lists = await Promise.all(
+          department_names.map(async (department_name) => {
+            const res = await fetch(
+              `/api/catalog/services?profession_id=${admin_professions_id}&department=${encodeURIComponent(
+                department_name
+              )}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (!res.ok) return [] as string[];
+            const data = await res.json();
+            return Array.isArray(data?.services)
+              ? (data.services as string[])
+              : [];
+          })
         );
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (!cancelled) {
-          set_suggestions(
-            Array.isArray(data?.services) ? (data.services as string[]) : []
-          );
+        if (cancelled) return;
+        const merged: string[] = [];
+        const seen = new Set<string>();
+        for (const list of lists) {
+          for (const item of list) {
+            const label = item.trim();
+            if (!label) continue;
+            const key = label.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            merged.push(label);
+          }
         }
+        merged.sort((a, b) => a.localeCompare(b));
+        set_suggestions(merged);
       } catch (error) {
         console.error("Error loading service suggestions:", error);
       }
@@ -203,29 +328,22 @@ export function ServiceFormPanel({
     return () => {
       cancelled = true;
     };
-  }, [is_edit, admin_professions_id, department_name]);
+  }, [is_edit, admin_professions_id, selected_department_names_key]);
 
   const existing_names_in_department = useMemo(() => {
-    if (department_id == null) return new Set<string>();
+    if (effective_department_ids.length === 0) return new Set<string>();
     return new Set(
       existing_services
-        .filter((item) => Number(item.department_id) === department_id)
+        .filter((item) =>
+          serviceNameClashesWithDepartments(
+            item.name,
+            effective_department_ids,
+            [item]
+          ) != null
+        )
         .map((item) => item.name.toLowerCase())
     );
-  }, [existing_services, department_id]);
-
-  /** Sibling names that would collide; a service without a department checks globally. */
-  const conflicting_names = useMemo(() => {
-    return new Set(
-      existing_services
-        .filter((item) => {
-          if (item.id === service?.id) return false;
-          if (department_id == null) return is_edit;
-          return Number(item.department_id) === department_id;
-        })
-        .map((item) => item.name.toLowerCase())
-    );
-  }, [existing_services, department_id, is_edit, service?.id]);
+  }, [existing_services, effective_department_ids]);
 
   const call_services_api = useCallback(
     async (method: "POST" | "PUT", body: Record<string, unknown>) => {
@@ -323,17 +441,30 @@ export function ServiceFormPanel({
       on_error("Service name is required.");
       return;
     }
-    if (!is_edit && department_id == null) {
-      on_error("Please select a department.");
+    if (effective_department_ids.length === 0) {
+      on_error(
+        multi_dept_select
+          ? "Select at least one department."
+          : "Please select a department."
+      );
       return;
     }
     if (is_edit && !service) return;
 
-    if (conflicting_names.has(trimmed_name.toLowerCase())) {
+    const clash = serviceNameClashesWithDepartments(
+      trimmed_name,
+      effective_department_ids,
+      existing_services,
+      service?.id
+    );
+    if (clash) {
+      const dept_name =
+        departments.find((d) => d.id === clash.departmentId)?.name ??
+        "a department";
       on_error(
         is_edit
-          ? "Another service in this department already has this name."
-          : "A service with this name already exists in this department."
+          ? `Another service in ${dept_name} already has this name.`
+          : `A service with this name already exists in ${dept_name}.`
       );
       return;
     }
@@ -354,38 +485,57 @@ export function ServiceFormPanel({
 
     set_saving(true);
     try {
-      const data = is_edit
-        ? await call_services_api("PUT", {
-            id: service!.id,
-            name: trimmed_name,
-            description: description.trim() || null,
-            duration,
-            price: parse_service_price_input(price),
-            status,
-          })
-        : await call_services_api("POST", {
-            name: trimmed_name,
-            description: description.trim() || null,
-            duration,
-            price: parse_service_price_input(price),
-            department_id,
-            status,
-          });
+      const dual_write = dualWriteServiceDepartmentIds(effective_department_ids);
 
-      if (!data?.service) {
-        on_error(
-          is_edit ? "Failed to update service." : "Failed to create service."
+      if (is_edit) {
+        const data = await call_services_api("PUT", {
+          id: service!.id,
+          name: trimmed_name,
+          description: description.trim() || null,
+          duration,
+          price: parse_service_price_input(price),
+          status,
+          department_ids: dual_write.department_ids,
+          department_id: dual_write.department_id,
+        });
+        if (!data?.service) {
+          on_error("Failed to update service.");
+          return;
+        }
+        const assignments_synced = await sync_doctor_assignments(
+          data.service.id,
+          assigned_ids
         );
+        await on_saved({
+          service: data.service,
+          assignments_synced,
+          services: [data.service],
+        });
         return;
       }
-      const saved_service = data.service;
 
+      const data = await call_services_api("POST", {
+        name: trimmed_name,
+        description: description.trim() || null,
+        duration,
+        price: parse_service_price_input(price),
+        department_ids: dual_write.department_ids,
+        department_id: dual_write.department_id,
+        status,
+      });
+      if (!data?.service) {
+        on_error("Failed to create service.");
+        return;
+      }
       const assignments_synced = await sync_doctor_assignments(
-        saved_service.id,
+        data.service.id,
         assigned_ids
       );
-
-      await on_saved({ service: saved_service, assignments_synced });
+      await on_saved({
+        service: data.service,
+        assignments_synced,
+        services: [data.service],
+      });
     } finally {
       set_saving(false);
     }
@@ -395,9 +545,11 @@ export function ServiceFormPanel({
     SERVICE_VISIBILITY_OPTIONS.find((option) => option.value === status) ??
     SERVICE_VISIBILITY_OPTIONS[0];
   const VisibilityIcon = visibility_option.Icon;
-  const department_is_read_only = is_edit || lock_department;
+  const department_is_read_only = lock_department;
   const save_disabled =
-    saving || !name.trim() || (!is_edit && department_id == null);
+    saving ||
+    !name.trim() ||
+    effective_department_ids.length === 0;
 
   return (
     <>
@@ -416,9 +568,8 @@ export function ServiceFormPanel({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-16 lg:pb-0">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-16 lg:pb-0">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
               {error_message ? (
                 <div
                   role="alert"
@@ -428,7 +579,13 @@ export function ServiceFormPanel({
                 </div>
               ) : null}
 
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div
+                className={`rounded-xl border border-slate-200 bg-white ${
+                  department_dropdown_open
+                    ? "relative z-20 overflow-visible"
+                    : "overflow-hidden"
+                }`}
+              >
                 <PanelSection number={1} title="Basic Details">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label className="block min-w-0">
@@ -442,13 +599,144 @@ export function ServiceFormPanel({
                         className={PANEL_FIELD_CLASS}
                       />
                     </label>
-                    <label className="block min-w-0">
+                    <div className="block min-w-0">
                       <span className="mb-2 block text-sm font-medium text-slate-700">
-                        Department<span className="text-red-500">*</span>
+                        Department{multi_dept_select ? "s" : ""}
+                        <span className="text-red-500">*</span>
                       </span>
                       {department_is_read_only ? (
                         <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
                           {selected_department?.name ?? "—"}
+                        </div>
+                      ) : multi_dept_select ? (
+                        <div className="relative" ref={department_dropdown_ref}>
+                          <div
+                            className={`flex min-h-[42px] w-full items-center gap-2 rounded-xl border bg-white px-3 py-2 transition ${
+                              department_dropdown_open
+                                ? "border-indigo-400 ring-1 ring-indigo-200"
+                                : "border-slate-200 hover:border-slate-300"
+                            }`}
+                            onMouseDown={(e) => {
+                              if (
+                                e.target instanceof HTMLElement &&
+                                e.target.closest("button[aria-label^='Remove ']")
+                              ) {
+                                return;
+                              }
+                              open_department_dropdown();
+                            }}
+                            onClick={() => {
+                              open_department_dropdown();
+                              department_search_input_ref.current?.focus();
+                            }}
+                          >
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                              {selected_departments_for_multi.map((dept) => (
+                                <span
+                                  key={dept.id}
+                                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-800"
+                                >
+                                  <span className="truncate">{dept.name}</span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${dept.name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      set_department_ids((prev) =>
+                                        prev.filter((x) => x !== dept.id)
+                                      );
+                                      set_assigned_menu_open(false);
+                                    }}
+                                    className="rounded-full p-0.5 hover:bg-indigo-100"
+                                  >
+                                    <X className="h-3 w-3" aria-hidden />
+                                  </button>
+                                </span>
+                              ))}
+                              <input
+                                ref={department_search_input_ref}
+                                type="text"
+                                value={department_search}
+                                onChange={(e) => {
+                                  set_department_search(e.target.value);
+                                  open_department_dropdown();
+                                }}
+                                onFocus={() => open_department_dropdown()}
+                                onKeyDown={(e) => {
+                                  if (
+                                    e.key === "Backspace" &&
+                                    department_search === "" &&
+                                    department_ids.length > 0
+                                  ) {
+                                    set_department_ids((prev) => prev.slice(0, -1));
+                                  }
+                                  if (e.key === "Escape") {
+                                    e.stopPropagation();
+                                    close_department_dropdown();
+                                  }
+                                }}
+                                placeholder={
+                                  selected_departments_for_multi.length === 0
+                                    ? "Select departments"
+                                    : "Add more…"
+                                }
+                                className="min-w-[7rem] flex-1 border-0 bg-transparent py-0.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                                aria-label="Search departments"
+                                aria-autocomplete="list"
+                                aria-expanded={department_dropdown_open}
+                                aria-haspopup="listbox"
+                              />
+                            </div>
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-slate-400 transition ${
+                                department_dropdown_open ? "rotate-180" : ""
+                              }`}
+                              aria-hidden
+                            />
+                          </div>
+                          {department_dropdown_open ? (
+                            <div
+                              className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+                              role="listbox"
+                              aria-multiselectable="true"
+                              aria-label="Available departments"
+                            >
+                              <div className="max-h-36 overflow-y-auto p-1.5">
+                                {remaining_departments_for_multi.length === 0 ? (
+                                  <p className="px-2 py-2 text-xs text-slate-500">
+                                    {department_search.trim()
+                                      ? "No departments match."
+                                      : "All departments selected."}
+                                  </p>
+                                ) : (
+                                  remaining_departments_for_multi.map((department) => (
+                                    <button
+                                      key={department.id}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={false}
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        set_department_ids((prev) => [
+                                          ...prev,
+                                          department.id,
+                                        ]);
+                                        set_department_search("");
+                                        set_assigned_menu_open(false);
+                                        open_department_dropdown();
+                                        requestAnimationFrame(() =>
+                                          department_search_input_ref.current?.focus()
+                                        );
+                                      }}
+                                      className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50"
+                                    >
+                                      {department.name}
+                                    </button>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="relative">
@@ -482,7 +770,7 @@ export function ServiceFormPanel({
                           />
                         </div>
                       )}
-                    </label>
+                    </div>
                   </div>
 
                   {is_edit ? null : suggestions.length > 0 ? (
@@ -525,8 +813,8 @@ export function ServiceFormPanel({
                     </div>
                   ) : (
                     <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-xs text-slate-500">
-                      {selected_department
-                        ? "No service suggestions available for this department yet."
+                      {effective_department_ids.length > 0
+                        ? "No service suggestions available for the selected departments yet."
                         : "Select a department to see matching service suggestions."}
                     </p>
                   )}
@@ -841,26 +1129,25 @@ export function ServiceFormPanel({
                   </div>
                 </PanelSection>
               </div>
-            </div>
+          </div>
 
-            <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={on_cancel}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handle_save}
-                  disabled={save_disabled}
-                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {saving ? "Saving…" : is_edit ? "Update Service" : "Save Service"}
-                </button>
-              </div>
+          <div className="relative z-10 shrink-0 border-t border-slate-200 bg-white px-5 py-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={on_cancel}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handle_save}
+                disabled={save_disabled}
+                className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving ? "Saving…" : is_edit ? "Update Service" : "Save Service"}
+              </button>
             </div>
           </div>
         </div>

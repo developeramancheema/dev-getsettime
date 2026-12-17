@@ -154,18 +154,55 @@ function ProfileDetailRows({ rows }: { rows: ProfileDetailRow[] }) {
   );
 }
 
-function ProfileHighlightList({ rows }: { rows: ProfileDetailRow[] }) {
+type ProfileHighlightStyle = 'inline' | 'stacked';
+type ProfileHighlightFontSize = 'xs' | 'sm' | 'base';
+
+function profile_highlight_font_size_class(fontSize: ProfileHighlightFontSize): string {
+  if (fontSize === 'xs') return 'text-xs';
+  if (fontSize === 'base') return 'text-base';
+  return 'text-sm';
+}
+
+function ProfileHighlightList({
+  rows,
+  style = 'stacked',
+  fontSize = 'sm',
+  className,
+}: {
+  rows: ProfileDetailRow[];
+  style?: ProfileHighlightStyle;
+  fontSize?: ProfileHighlightFontSize;
+  className?: string;
+}) {
   if (rows.length === 0) return null;
+
+  const isInline = style === 'inline';
+  const layoutClassName = isInline
+    ? 'flex min-w-0 flex-row flex-nowrap items-center gap-3 overflow-x-auto'
+    : 'min-w-0 space-y-2 sm:max-w-[45%] sm:border-l sm:border-slate-200 sm:pl-4';
+  const valueSizeClass = profile_highlight_font_size_class(fontSize);
+
   return (
-    <ul className="min-w-0 space-y-2 sm:max-w-[45%] sm:border-l sm:border-slate-200 sm:pl-4">
-      {rows.map((row) => (
-        <li key={row.key} className="flex min-w-0 items-start gap-2">
+    <ul className={[layoutClassName, className].filter(Boolean).join(' ')}>
+      {rows.map((row, index) => (
+        <li
+          key={row.key}
+          className={
+            isInline
+              ? `flex w-[10.5rem] shrink-0 items-center gap-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:shrink ${
+                  index < rows.length - 1 ? 'border-r border-slate-200 pr-3' : ''
+                }`
+              : 'flex min-w-0 items-start gap-2'
+          }
+        >
           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-500 [&_svg]:h-4 [&_svg]:w-4">
             <ProfileDetailIcon name={row.icon} />
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{row.label}</p>
-            <p className="break-words text-sm leading-snug text-gray-800">{row.value}</p>
+            {isInline ? null : (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{row.label}</p>
+            )}
+            <p className={`break-words leading-snug text-gray-800 ${valueSizeClass}`}>{row.value}</p>
           </div>
         </li>
       ))}
@@ -173,7 +210,22 @@ function ProfileHighlightList({ rows }: { rows: ProfileDetailRow[] }) {
   );
 }
 
-function ProviderProfileSection({ profile }: { profile: BookingHostProfileHighlights | null }) {
+function provider_has_profile_details(profile: BookingHostProfileHighlights): boolean {
+  return Boolean(
+    profile.education?.trim() ||
+      profile.experience?.trim() ||
+      profile.specialty?.trim() ||
+      profile.bio?.trim()
+  );
+}
+
+function ProviderProfileSection({
+  profile,
+  showBio = true,
+}: {
+  profile: BookingHostProfileHighlights | null;
+  showBio?: boolean;
+}) {
   if (!profile) return null;
 
   const name = profile.name?.trim() || '';
@@ -183,6 +235,46 @@ function ProviderProfileSection({ profile }: { profile: BookingHostProfileHighli
   }
   if (profile.specialty) {
     chips.push({ key: 'specialty', title: profile.specialty, caption: 'Specialty', icon: 'specialty' });
+  }
+
+  if (!provider_has_profile_details(profile)) {
+    return (
+      <div className="mt-4 flex min-w-0 items-center gap-2 rounded-2xl bg-white px-3 py-3 shadow-sm sm:gap-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <WorkspaceUserAvatar
+            name={name || undefined}
+            email={profile.email}
+            avatarUrl={profile.avatar_url}
+            size="sm"
+            className="shrink-0 sm:hidden"
+          />
+          <WorkspaceUserAvatar
+            name={name || undefined}
+            email={profile.email}
+            avatarUrl={profile.avatar_url}
+            size="md"
+            className="hidden shrink-0 sm:flex"
+          />
+          {name ? (
+            <div className="min-w-0 truncate text-lg font-bold capitalize tracking-tight text-slate-900 sm:text-2xl">
+              {name}
+            </div>
+          ) : null}
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-600 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-sm">
+          <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden>
+            <path
+              d="M4.5 10.5l3.4 3.4 7.6-7.8"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Service Provider
+        </span>
+      </div>
+    );
   }
 
   return (
@@ -233,7 +325,7 @@ function ProviderProfileSection({ profile }: { profile: BookingHostProfileHighli
           </div>
         ) : null}
       </div>
-      {profile.bio ? (
+      {showBio && profile.bio ? (
         <p className="mt-3 text-sm leading-relaxed text-gray-600 whitespace-pre-line line-clamp-4">{profile.bio}</p>
       ) : null}
     </div>
@@ -341,8 +433,36 @@ export function BookingPreviewSidebar({
   const headerBrandTreatAsRemote = workspace_logo_is_remote(headerBrandSrc);
   const displayTagline = workspaceTagline?.trim() || '';
   const workspaceBio = workspaceHostProfileHighlights?.bio?.trim() || '';
-  const workspaceHighlightRows = profile_detail_rows(workspaceHostProfileHighlights);
+  // const workspaceHighlightRows = profile_detail_rows(workspaceHostProfileHighlights);
   const workspaceAddressRows = profile_detail_rows(null, workspaceAddress);
+  const selectedProviderSectionProfile: BookingHostProfileHighlights | null = selectedProvider
+    ? {
+        name: selectedProvider.name?.trim() || null,
+        email: selectedProvider.email?.trim() || null,
+        avatar_url: selectedProvider.avatar_url?.trim() || null,
+        education: selectedProvider.education?.trim() || null,
+        experience: selectedProvider.experience?.trim() || null,
+        specialty: selectedProvider.specialty?.trim() || null,
+        bio: selectedProvider.bio?.trim() || null,
+      }
+    : null;
+  const selectedProviderIsWorkspaceAdmin = Boolean(
+    selectedProvider &&
+      (selectedProvider.is_workspace_owner === true ||
+        (workspaceHostProfileHighlights?.email &&
+          selectedProvider.email &&
+          selectedProvider.email === workspaceHostProfileHighlights.email))
+  );
+  const selectedProviderMatchesHostProfile = Boolean(
+    providerHostProfileHighlights &&
+      selectedProvider &&
+      ((providerHostProfileHighlights.email &&
+        selectedProvider.email &&
+        providerHostProfileHighlights.email === selectedProvider.email) ||
+        (providerHostProfileHighlights.name &&
+          selectedProvider.name &&
+          providerHostProfileHighlights.name === selectedProvider.name))
+  );
   const hasSelection = selectedDepartment || selectedProvider || selectedType;
   const showIntakeInPreview = current_step_id
     ? current_step_id === 'intake' || current_step_id === 'success'
@@ -454,7 +574,8 @@ export function BookingPreviewSidebar({
                 ) : null}
               </div>
             </div>
-            <ProfileHighlightList rows={workspaceHighlightRows} />
+            {/* <ProfileHighlightList rows={workspaceHighlightRows} style="stacked" fontSize="sm" /> */}
+            <ProfileHighlightList rows={workspaceAddressRows} style="stacked" fontSize="sm" />
             </div>
             {workspaceBio ? (
               <div className="mt-4">
@@ -465,7 +586,13 @@ export function BookingPreviewSidebar({
               </div>
             ) : null}
             <ProviderProfileSection profile={providerHostProfileHighlights} />
-            <ProfileDetailCard rows={workspaceAddressRows} />
+            {selectedProviderSectionProfile && !selectedProviderMatchesHostProfile ? (
+              <ProviderProfileSection
+                profile={selectedProviderSectionProfile}
+                showBio={!selectedProviderIsWorkspaceAdmin}
+              />
+            ) : null}
+            {/* <ProfileDetailCard rows={workspaceAddressRows} /> */}
           </div>
         </div>
 
@@ -520,14 +647,23 @@ export function BookingPreviewSidebar({
                       <div className="font-bold text-gray-900 text-base sm:text-lg mb-1 break-words">
                         {departmentWithStep1Services(selectedDepartment.name)}
                       </div>
+                      {/*
                       <div className="text-xs sm:text-sm text-gray-600 flex items-center gap-1.5 lowercase">
                         <svg className="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <span className="capitalize">{selectedProvider.name}</span>
                       </div>
+                      <ProfileHighlightList
+                        rows={workspaceHighlightRows}
+                        style="inline"
+                        fontSize="xs"
+                        className="mt-3"
+                      />
+                      */}
                     </div>
                   </div>
+                  
                 </div>
               )}
 

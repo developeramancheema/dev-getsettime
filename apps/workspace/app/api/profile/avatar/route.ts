@@ -21,6 +21,14 @@ function createAuthenticatedClient(req: NextRequest) {
   return { supabase, token };
 }
 
+function storagePathFromPublicUrl(url: string, bucketName: string): string | null {
+  const marker = `/storage/v1/object/public/${bucketName}/`;
+  const index = url.indexOf(marker);
+  if (index === -1) return null;
+  const path = decodeURIComponent(url.slice(index + marker.length).split("?")[0] || "");
+  return path.trim() !== "" ? path : null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const auth = createAuthenticatedClient(req);
@@ -104,6 +112,67 @@ export async function POST(req: NextRequest) {
     const error = err as Error;
     return NextResponse.json(
       { error: error?.message || "An unexpected error occurred during upload" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const auth = createAuthenticatedClient(req);
+    if (!auth) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const {
+      data: { user },
+      error: authError,
+    } = await auth.supabase.auth.getUser(auth.token);
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const supabaseServer = createSupabaseServerClient();
+    const { data: existing, error: loadError } = await supabaseServer.auth.admin.getUserById(user.id);
+    if (loadError || !existing.user) {
+      return NextResponse.json(
+        { error: loadError?.message || "Failed to load profile photo" },
+        { status: 500 }
+      );
+    }
+
+    const metadata = (existing.user.user_metadata ?? {}) as Record<string, unknown>;
+    const avatarUrl = typeof metadata.avatar_url === "string" ? metadata.avatar_url.trim() : "";
+    const bucketName = process.env.SUPABASE_STORAGE_BUCKET || env.supabaseStorageBucket;
+    const safeUserId = user.id.replace(/[^a-zA-Z0-9_-]/g, "");
+
+    if (bucketName && avatarUrl) {
+      const storagePath = storagePathFromPublicUrl(avatarUrl, bucketName);
+      if (storagePath?.startsWith(`profiles/${safeUserId}-`)) {
+        await supabaseServer.storage.from(bucketName).remove([storagePath]);
+      }
+    }
+
+    const { error: updateError } = await supabaseServer.auth.admin.updateUserById(user.id, {
+      user_metadata: {
+        ...metadata,
+        avatar_url: null,
+        picture: null,
+      },
+    });
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: updateError.message || "Failed to remove profile photo" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err: unknown) {
+    const error = err as Error;
+    return NextResponse.json(
+      { error: error?.message || "An unexpected error occurred while removing the photo" },
       { status: 500 }
     );
   }

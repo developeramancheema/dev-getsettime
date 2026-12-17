@@ -26,6 +26,9 @@ type EventTypeListMobileCardsProps = {
   get_status_label: (status: event_type_status) => string;
   owner_names_by_id?: Record<string, string>;
   show_owner_labels?: boolean;
+  /** When true (SP viewer), show Personal / Owner tags. */
+  show_ownership_tags?: boolean;
+  current_user_id?: string | null;
   on_row_click: (item: event_type_list_item) => void;
 };
 
@@ -68,6 +71,8 @@ export function EventTypeListMobileCards({
   get_status_label,
   owner_names_by_id,
   show_owner_labels = false,
+  show_ownership_tags = false,
+  current_user_id = null,
   on_row_click,
 }: EventTypeListMobileCardsProps) {
   const { data: serviceProviders } = useServiceProviders();
@@ -91,6 +96,9 @@ export function EventTypeListMobileCards({
           const status_label = get_status_label(status);
           const format = parse_event_type_format(item.event_type_format);
           const duration_label = format_duration_label(item.duration_minutes);
+          const is_personal = Boolean(
+            current_user_id && item.owner_id && item.owner_id === current_user_id
+          );
 
           return (
             <div
@@ -110,9 +118,23 @@ export function EventTypeListMobileCards({
                         <FormatIcon format={format} />
                       </div>
                       <div>
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {item.title}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {item.title}
+                          </p>
+                          {show_ownership_tags ? (
+                            <span
+                              className={cn(
+                                "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                is_personal
+                                  ? "bg-violet-50 text-violet-700 border border-violet-200"
+                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                              )}
+                            >
+                              {is_personal ? "Personal" : "Owner"}
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-slate-600">
                           <span className="flex items-center gap-1">
                             <svg className="h-3.5 w-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>

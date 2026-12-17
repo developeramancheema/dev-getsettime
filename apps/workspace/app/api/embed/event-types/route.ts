@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from '@app/db';
 import { BOOKING_EVENT_TYPE_PUBLIC_SELECT } from '@/src/features/booking-flow';
 import {
   filterEventTypesForServiceProvider,
-  isProviderAssignedToEventType,
+  filterEventTypesOwnedByServiceProvider,
 } from '@/src/utils/bookingFormUtils';
 
 export async function GET(req: NextRequest) {
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     const workspaceSlug = searchParams.get('workspace_slug');
     const workspaceId = searchParams.get('workspace_id');
     const serviceProviderId = searchParams.get('service_provider_id')?.trim() || null;
+    const ownedOnly = searchParams.get('owned_only') === '1';
     const slugParam = searchParams.get('slug');
 
     if (!workspaceSlug && !workspaceId) {
@@ -80,14 +81,16 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      if (
-        serviceProviderId &&
-        !isProviderAssignedToEventType(serviceProviderId, row)
-      ) {
-        return NextResponse.json(
-          { error: 'Event type not found' },
-          { status: 404 }
-        );
+      if (serviceProviderId) {
+        const scoped = ownedOnly
+          ? filterEventTypesOwnedByServiceProvider([row], serviceProviderId)
+          : filterEventTypesForServiceProvider([row], serviceProviderId);
+        if (scoped.length === 0) {
+          return NextResponse.json(
+            { error: 'Event type not found' },
+            { status: 404 }
+          );
+        }
       }
 
       return NextResponse.json({ data: [row] });
@@ -109,8 +112,11 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const rows = data || [];
     return NextResponse.json({
-      data: filterEventTypesForServiceProvider(data || [], serviceProviderId),
+      data: ownedOnly
+        ? filterEventTypesOwnedByServiceProvider(rows, serviceProviderId)
+        : filterEventTypesForServiceProvider(rows, serviceProviderId),
     });
   } catch (err: unknown) {
     const error = err as Error;

@@ -93,7 +93,22 @@ export function getSortedFilteredEventTypes(
   return sortEventTypesByDuration(filtered);
 }
 
-/** Event types the provider can host: assigned providers when set, else the owner. */
+/**
+ * Event types owned by this service provider (their personal catalog).
+ * Used for SP booking links / SP create-booking — not admin types they only host.
+ */
+export function filterEventTypesOwnedByServiceProvider<
+  T extends { owner_id?: string | null },
+>(eventTypes: T[], serviceProviderId: string | null | undefined): T[] {
+  if (!serviceProviderId) return eventTypes;
+  const id = String(serviceProviderId);
+  return eventTypes.filter((et) => String(et.owner_id ?? '') === id);
+}
+
+/**
+ * Event types this provider can host on a workspace/admin form:
+ * explicit `service_provider_ids` when set, else the owner.
+ */
 export function filterEventTypesForServiceProvider<
   T extends event_type_assignment_fields,
 >(eventTypes: T[], serviceProviderId: string | null | undefined): T[] {
@@ -114,21 +129,27 @@ export function filterBookableEventTypes<T extends { status?: unknown }>(
 /** Event type fields that constrain booking department and provider. */
 export type event_type_assignment_fields = {
   department_id?: string | number | null;
+  department_ids?: unknown;
   service_id?: string | number | null;
+  service_ids?: unknown;
   service_provider_ids?: unknown;
   owner_id?: string | null;
 };
 
-export function eventTypeAssignedDepartmentId(
-  eventType: event_type_assignment_fields | null | undefined
-): string | null {
-  if (eventType?.department_id == null || eventType.department_id === '') {
-    return null;
+function parsePositiveIntIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const item of raw) {
+    const n = typeof item === 'number' ? item : Number(item);
+    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
   }
-  return String(eventType.department_id);
+  return out;
 }
 
-export function parseEventTypeProviderIds(raw: unknown): string[] {
+function parseUuidOrStringIds(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     return raw.map((value) => String(value).trim()).filter(Boolean);
   }
@@ -145,12 +166,60 @@ export function parseEventTypeProviderIds(raw: unknown): string[] {
   return [];
 }
 
-/** Assigned hosts: `service_provider_ids` when set, otherwise `owner_id`. Empty means no restriction. */
+/** Assigned department ids: prefer `department_ids`, fall back to singular `department_id`. */
+export function eventTypeAssignedDepartmentIds(
+  eventType: event_type_assignment_fields | null | undefined
+): string[] {
+  if (!eventType) return [];
+  const from_list = parsePositiveIntIds(eventType.department_ids).map(String);
+  if (from_list.length > 0) return from_list;
+  if (eventType.department_id == null || eventType.department_id === '') return [];
+  return [String(eventType.department_id)];
+}
+
+/** First assigned department id (legacy helpers / dual-write). */
+export function eventTypeAssignedDepartmentId(
+  eventType: event_type_assignment_fields | null | undefined
+): string | null {
+  const ids = eventTypeAssignedDepartmentIds(eventType);
+  return ids[0] ?? null;
+}
+
+/** Assigned service ids: prefer `service_ids`, fall back to singular `service_id`. */
+export function eventTypeAssignedServiceIds(
+  eventType: event_type_assignment_fields | null | undefined
+): string[] {
+  if (!eventType) return [];
+  const from_list = parseUuidOrStringIds(eventType.service_ids);
+  if (from_list.length > 0) return from_list;
+  if (eventType.service_id == null || eventType.service_id === '') return [];
+  return [String(eventType.service_id)];
+}
+
+export function parseEventTypeProviderIds(raw: unknown): string[] {
+  return parseUuidOrStringIds(raw);
+}
+
+/**
+ * Explicit hosts listed on the event type (`service_provider_ids` only).
+ * Empty means no explicit host restriction for booking provider pickers.
+ */
+export function eventTypeExplicitProviderIds(
+  eventType: event_type_assignment_fields | null | undefined
+): string[] {
+  if (!eventType) return [];
+  return parseEventTypeProviderIds(eventType.service_provider_ids);
+}
+
+/**
+ * Display / ownership hosts: `service_provider_ids` when set, otherwise `owner_id`.
+ * Used for event-type list badges and SP catalog visibility.
+ */
 export function eventTypeAssignedProviderIds(
   eventType: event_type_assignment_fields | null | undefined
 ): string[] {
   if (!eventType) return [];
-  const from_list = parseEventTypeProviderIds(eventType.service_provider_ids);
+  const from_list = eventTypeExplicitProviderIds(eventType);
   if (from_list.length > 0) return from_list;
   const owner = eventType.owner_id?.trim();
   return owner ? [owner] : [];
@@ -161,9 +230,9 @@ export function isDepartmentAssignedToEventType(
   eventType: event_type_assignment_fields | null | undefined
 ): boolean {
   if (!departmentId) return true;
-  const assigned = eventTypeAssignedDepartmentId(eventType);
-  if (!assigned) return true;
-  return assigned === String(departmentId);
+  const assigned = eventTypeAssignedDepartmentIds(eventType);
+  if (assigned.length === 0) return true;
+  return assigned.includes(String(departmentId));
 }
 
 export function isProviderAssignedToEventType(
@@ -181,19 +250,24 @@ export function filterDepartmentsForEventType(
   departments: Department[],
   eventType: event_type_assignment_fields | null | undefined
 ): Department[] {
-  const assigned = eventTypeAssignedDepartmentId(eventType);
-  if (!assigned) return departments;
-  return departments.filter((d) => String(d.id) === assigned);
+  const assigned = eventTypeAssignedDepartmentIds(eventType);
+  if (assigned.length === 0) return departments;
+  const allowed = new Set(assigned);
+  return departments.filter((d) => allowed.has(String(d.id)));
 }
 
-/** Providers bookable for the selected event type; an unassigned type allows all. */
+/**
+ * Providers bookable for the selected event type on workspace/admin booking forms.
+ * Explicit `service_provider_ids` restrict the list; empty means all department members
+ * (does not fall back to owner_id).
+ */
 export function filterProvidersForEventType<T extends { id: string }>(
   providers: T[],
   eventType: event_type_assignment_fields | null | undefined
 ): T[] {
-  const assigned = eventTypeAssignedProviderIds(eventType);
-  if (assigned.length === 0) return providers;
-  const allowed = new Set(assigned);
+  const explicit = eventTypeExplicitProviderIds(eventType);
+  if (explicit.length === 0) return providers;
+  const allowed = new Set(explicit);
   return providers.filter((p) => allowed.has(p.id));
 }
 

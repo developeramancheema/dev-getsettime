@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useAuth } from "../../providers/AuthProvider";
 import { useWorkspaceSettings } from "../../hooks/useWorkspaceSettings";
 import { WorkspaceBrandLogo } from "../molecules/WorkspaceBrandLogo";
+import { useCreateBookingModal } from "@/src/providers/CreateBookingModalProvider";
 
 const PATH_TO_MENU: Record<string, string> = {
   "/": "dashboard",
@@ -52,6 +53,7 @@ export default function Sidebar() {
   const [isAdminCenterOpen, setIsAdminCenterOpen] = useState(false);
   const pathname = usePathname();
   const { user, accessToken } = useAuth();
+  const { close: close_create_booking } = useCreateBookingModal();
   const {
     loading: loadingConfig,
     workspaceName,
@@ -90,7 +92,9 @@ export default function Sidebar() {
 
   const accountName = workspaceName || "GetSetTime";
 
-  const handleNavClick = () => {};
+  const handleNavClick = () => {
+    close_create_booking();
+  };
 
   useEffect(() => {
     if (pathname === "/services" || pathname === "/departments") {

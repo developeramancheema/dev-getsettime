@@ -446,7 +446,7 @@ export function ProviderCreateModal({
                     </p>
                   ) : null}
                   <p className="mt-1 text-sm text-slate-600">
-                    Departments for your workspace profession. Existing workspace departments are linked on the invite; new ones are created when the provider  completes onboarding step 1.
+                    Select departments already added to this workspace.
                   </p>
                   <div className="mt-4">
                     <CatalogDepartmentChipSelector
@@ -454,11 +454,7 @@ export function ProviderCreateModal({
                       selectedNames={selectedDepartmentNames}
                       onToggleName={onToggleDepartmentName}
                       variant="provider"
-                      emptyMessage={
-                        professionLabel
-                          ? "No catalog departments for this profession."
-                          : "Set workspace profession in onboarding to load department suggestions."
-                      }
+                      emptyMessage="No departments have been added to this workspace yet."
                     />
                   </div>
                 </div>

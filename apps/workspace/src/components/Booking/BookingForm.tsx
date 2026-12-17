@@ -22,7 +22,8 @@ import type { EventType as BookingFormEventType } from "@/src/types/bookingForm"
 import type { Department, ServiceProvider } from "@/src/types/booking-entities";
 import {
   eventTypeAssignedDepartmentId,
-  eventTypeAssignedProviderIds,
+  eventTypeAssignedDepartmentIds,
+  eventTypeExplicitProviderIds,
   isDepartmentAssignedToEventType,
   isProviderAssignedToEventType,
   providerAssignedToDepartment,
@@ -302,17 +303,20 @@ const BookingForm = ({
     () => eventTypeAssignedDepartmentId(selectedEventType),
     [selectedEventType]
   );
+  const assignedDepartmentIds = useMemo(
+    () => eventTypeAssignedDepartmentIds(selectedEventType),
+    [selectedEventType]
+  );
   const assignedProviderIds = useMemo(
-    () => eventTypeAssignedProviderIds(selectedEventType),
+    () => eventTypeExplicitProviderIds(selectedEventType),
     [selectedEventType]
   );
 
   const compatibleDepartments = useMemo(() => {
-    if (!selectedEventType || !assignedDepartmentId) return departments;
-    return departments.filter(
-      (department) => String(department.id) === assignedDepartmentId
-    );
-  }, [assignedDepartmentId, departments, selectedEventType]);
+    if (!selectedEventType || assignedDepartmentIds.length === 0) return departments;
+    const allowed = new Set(assignedDepartmentIds);
+    return departments.filter((department) => allowed.has(String(department.id)));
+  }, [assignedDepartmentIds, departments, selectedEventType]);
 
   const departmentIsCompatible = useMemo(
     () =>
@@ -694,7 +698,7 @@ const BookingForm = ({
         null;
       const next_duration = duration_for_event_type(value);
       const assigned_department_id = eventTypeAssignedDepartmentId(next_type);
-      const assigned_provider_ids = eventTypeAssignedProviderIds(next_type);
+      const assigned_provider_ids = eventTypeExplicitProviderIds(next_type);
       const has_datetime = Boolean(formData.start_at);
       const next_end = formData.start_at
         ? end_at_from_start(formData.start_at, next_duration)

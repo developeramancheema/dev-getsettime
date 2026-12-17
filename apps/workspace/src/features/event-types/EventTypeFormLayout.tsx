@@ -2,7 +2,7 @@
 
 import { getWorkspaceSession } from '@/src/lib/auth_session';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { LuCheck, LuChevronDown, LuCopy, LuGem, LuInfo, LuPlus, LuRefreshCw, LuUsers, LuUser } from "react-icons/lu";
+import { LuCheck, LuChevronDown, LuCopy, LuGem, LuInfo, LuPlus, LuRefreshCw, LuUsers, LuUser, LuX } from "react-icons/lu";
 import {
   EVENT_TYPE_LOCATION_OPTIONS,
   format_event_type_location_labels,
@@ -54,6 +54,10 @@ import { EventTypeRecurrenceSeriesSchedule } from "@/src/features/event-types/Ev
 import { copy_text_to_clipboard } from "@/src/utils/public_booking_link";
 import { supabase } from "@/lib/supabaseClient";
 import { normalizeServiceProvidersMeta } from "@/src/utils/bookingServiceAssignments";
+import {
+  serviceAssignedDepartmentIds,
+  serviceOverlapsDepartments,
+} from "@/src/utils/serviceDepartmentIds";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import type { date_exception } from "@/src/types/date_exceptions";
 import { calculate_recurrence_series } from "@/src/features/event-types/event_type_recurrence_occurrences";
@@ -111,8 +115,12 @@ export type event_type_form_state = {
   /** Empty = logged-in user owns the event type (admin/manager only). */
   service_provider_id: string;
   service_provider_ids: string[];
+  /** Dual-written first selected department (legacy singular). */
   department_id: string;
+  department_ids: string[];
+  /** Dual-written first selected service (legacy singular). */
   service_id: string;
+  service_ids: string[];
 };
 
 export function to_form_recurrence(value: unknown): event_type_form_recurrence {
@@ -190,6 +198,8 @@ export type event_type_service_provider_option = {
   label: string;
   avatar_url?: string | null;
   role_label?: string | null;
+  /** Department ids this provider is assigned to (for multi-dept auto-select). */
+  department_ids?: number[];
 };
 
 type event_type_department_option = {
@@ -201,6 +211,7 @@ type event_type_service_option = {
   id: string;
   name: string;
   department_id: number | null;
+  department_ids: number[];
   service_providers: { id: string; name: string }[];
 };
 
@@ -384,7 +395,9 @@ type event_type_field_error_key =
   | "capacity_per_slot"
   | "location_types"
   | "department_id"
+  | "department_ids"
   | "service_id"
+  | "service_ids"
   | "service_provider_id"
   | "service_provider_ids"
   | "custom_availability_start"
@@ -405,7 +418,9 @@ const EVENT_TYPE_FIELD_FOCUS_ORDER: event_type_field_error_key[] = [
   "capacity_per_slot",
   "location_types",
   "department_id",
+  "department_ids",
   "service_id",
+  "service_ids",
   "service_provider_id",
   "service_provider_ids",
   "custom_availability_start",
@@ -604,8 +619,97 @@ export function EventTypeFormLayout({
   const [services, set_services] = useState<event_type_service_option[]>([]);
   const [lookups_loading, set_lookups_loading] = useState(false);
   const [date_exceptions, set_date_exceptions] = useState<date_exception[]>([]);
+  /** user_id → department ids from /api/user-departments (canonical assignment source). */
+  const [provider_department_ids_by_user, set_provider_department_ids_by_user] =
+    useState<Map<string, number[]>>(() => new Map());
   const [service_panel_open, set_service_panel_open] = useState(false);
   const [service_panel_entered, set_service_panel_entered] = useState(false);
+  const [department_search, set_department_search] = useState("");
+  const [department_dropdown_open, set_department_dropdown_open] = useState(false);
+  const department_dropdown_ref = useRef<HTMLDivElement | null>(null);
+  const department_search_input_ref = useRef<HTMLInputElement | null>(null);
+  const [service_search, set_service_search] = useState("");
+  const [service_dropdown_open, set_service_dropdown_open] = useState(false);
+  const service_dropdown_ref = useRef<HTMLDivElement | null>(null);
+  const service_search_input_ref = useRef<HTMLInputElement | null>(null);
+  const [provider_unselect_confirm, set_provider_unselect_confirm] = useState<{
+    provider_id: string;
+    provider_name: string;
+    department_names: string[];
+  } | null>(null);
+
+  const open_department_dropdown = useCallback(() => {
+    set_service_dropdown_open(false);
+    set_service_search("");
+    set_department_dropdown_open(true);
+    requestAnimationFrame(() => {
+      department_dropdown_ref.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
+    });
+  }, []);
+
+  const close_department_dropdown = useCallback(() => {
+    set_department_dropdown_open(false);
+    set_department_search("");
+  }, []);
+
+  const open_service_dropdown = useCallback(() => {
+    set_department_dropdown_open(false);
+    set_department_search("");
+    set_service_dropdown_open(true);
+    requestAnimationFrame(() => {
+      service_dropdown_ref.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
+    });
+  }, []);
+
+  const close_service_dropdown = useCallback(() => {
+    set_service_dropdown_open(false);
+    set_service_search("");
+  }, []);
+
+  useEffect(() => {
+    if (!department_dropdown_open && !service_dropdown_open) return;
+    const on_pointer_down = (event: MouseEvent) => {
+      if (!(event.target instanceof Node)) return;
+      const target = event.target;
+      if (
+        department_dropdown_open &&
+        !department_dropdown_ref.current?.contains(target)
+      ) {
+        close_department_dropdown();
+      }
+      if (
+        service_dropdown_open &&
+        !service_dropdown_ref.current?.contains(target)
+      ) {
+        close_service_dropdown();
+      }
+    };
+    const on_key_down = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (department_dropdown_open) close_department_dropdown();
+      if (service_dropdown_open) close_service_dropdown();
+    };
+    const timer = window.setTimeout(() => {
+      document.addEventListener("mousedown", on_pointer_down);
+      document.addEventListener("keydown", on_key_down);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("mousedown", on_pointer_down);
+      document.removeEventListener("keydown", on_key_down);
+    };
+  }, [
+    close_department_dropdown,
+    close_service_dropdown,
+    department_dropdown_open,
+    service_dropdown_open,
+  ]);
 
   const patch = useCallback(
     (partial: Partial<event_type_form_state>) => {
@@ -630,12 +734,17 @@ export function EventTypeFormLayout({
       if (!session?.access_token || !lookups_mounted_ref.current) return;
 
       const headers = { Authorization: `Bearer ${session.access_token}` };
-      const [departments_response, services_response, exceptions_response] =
-        await Promise.all([
-          fetch("/api/departments", { headers }),
-          fetch("/api/services", { headers }),
-          fetch("/api/date-exceptions?status=active&limit=200", { headers }),
-        ]);
+      const [
+        departments_response,
+        services_response,
+        exceptions_response,
+        user_departments_response,
+      ] = await Promise.all([
+        fetch("/api/departments", { headers }),
+        fetch("/api/services", { headers }),
+        fetch("/api/date-exceptions?status=active&limit=200", { headers }),
+        fetch("/api/user-departments", { headers }),
+      ]);
 
       const departments_body = departments_response.ok
         ? ((await departments_response.json()) as { departments?: unknown })
@@ -647,6 +756,12 @@ export function EventTypeFormLayout({
       const exceptions_body = exceptions_response.ok
         ? ((await exceptions_response.json()) as { exceptions?: unknown })
         : { exceptions: [] };
+
+      const user_departments_body = user_departments_response.ok
+        ? ((await user_departments_response.json()) as {
+            assignments?: Array<{ user_id?: unknown; department_id?: unknown }>;
+          })
+        : { assignments: [] };
 
       if (!lookups_mounted_ref.current) return;
 
@@ -672,6 +787,7 @@ export function EventTypeFormLayout({
                 id?: unknown;
                 name?: unknown;
                 department_id?: unknown;
+                department_ids?: unknown;
                 meta_data?: unknown;
               };
               const id = typeof rec.id === "string" ? rec.id.trim() : String(rec.id ?? "").trim();
@@ -685,13 +801,21 @@ export function EventTypeFormLayout({
                 rec.meta_data && typeof rec.meta_data === "object" && !Array.isArray(rec.meta_data)
                   ? (rec.meta_data as Record<string, unknown>)
                   : {};
-              return {
-                id,
-                name,
+              const assigned_department_ids = serviceAssignedDepartmentIds({
                 department_id:
                   department_id != null && Number.isFinite(department_id)
                     ? department_id
                     : null,
+                department_ids: rec.department_ids,
+              });
+              return {
+                id,
+                name,
+                department_id:
+                  assigned_department_ids.length > 0
+                    ? assigned_department_ids[0]!
+                    : null,
+                department_ids: assigned_department_ids,
                 service_providers: normalizeServiceProvidersMeta(meta.service_providers).map(
                   (provider) => ({
                     id: provider.id,
@@ -704,8 +828,24 @@ export function EventTypeFormLayout({
             .sort((a, b) => a.name.localeCompare(b.name))
         : [];
 
+      const next_provider_depts = new Map<string, number[]>();
+      if (Array.isArray(user_departments_body.assignments)) {
+        for (const row of user_departments_body.assignments) {
+          const user_id =
+            typeof row.user_id === "string" ? row.user_id.trim() : "";
+          const department_id = Number(row.department_id);
+          if (!user_id || !Number.isInteger(department_id) || department_id <= 0) {
+            continue;
+          }
+          const existing = next_provider_depts.get(user_id) ?? [];
+          if (!existing.includes(department_id)) existing.push(department_id);
+          next_provider_depts.set(user_id, existing);
+        }
+      }
+
       set_departments(next_departments);
       set_services(next_services);
+      set_provider_department_ids_by_user(next_provider_depts);
       set_date_exceptions(
         Array.isArray(exceptions_body.exceptions)
           ? exceptions_body.exceptions.filter(
@@ -785,20 +925,48 @@ export function EventTypeFormLayout({
   );
   const recurring_format = value.event_type_format === "recurring";
   const group_format = value.event_type_format === "group_class";
-  /** Providers assigned to the chosen service, i.e. the only bookable candidates. */
+  const selected_department_id_set = useMemo(() => {
+    const ids = (value.department_ids?.length
+      ? value.department_ids
+      : value.department_id.trim()
+        ? [value.department_id]
+        : []
+    )
+      .map((id) => Number(id))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    return new Set(ids);
+  }, [value.department_id, value.department_ids]);
+
+  /** Providers in any selected department (bookable host candidates). */
   const assigned_service_providers = useMemo(() => {
-    const selected_service = services.find((service) => service.id === value.service_id);
-    if (!selected_service) return [];
-    return selected_service.service_providers.map((provider) => {
-      const option = service_provider_options.find((item) => item.id === provider.id);
-      return {
-        id: provider.id,
-        name: option?.label || provider.name,
-        avatar_url: option?.avatar_url ?? null,
-        role_label: option?.role_label?.trim() || "Service provider",
-      };
-    });
-  }, [service_provider_options, services, value.service_id]);
+    if (selected_department_id_set.size === 0) return [];
+    return service_provider_options
+      .map((option) => {
+        const from_option = option.department_ids ?? [];
+        const from_assignments = provider_department_ids_by_user.get(option.id) ?? [];
+        const department_ids = [
+          ...new Set(
+            [...from_option, ...from_assignments]
+              .map((id) => Number(id))
+              .filter((n) => Number.isInteger(n) && n > 0)
+          ),
+        ];
+        return {
+          id: option.id,
+          name: option.label,
+          avatar_url: option.avatar_url ?? null,
+          role_label: option.role_label?.trim() || "Service provider",
+          department_ids,
+        };
+      })
+      .filter((provider) =>
+        provider.department_ids.some((id) => selected_department_id_set.has(id))
+      );
+  }, [
+    provider_department_ids_by_user,
+    selected_department_id_set,
+    service_provider_options,
+  ]);
 
   const schedule_active =
     recurring_format || (group_format && value.recurrence.enabled);
@@ -846,22 +1014,29 @@ export function EventTypeFormLayout({
     [value.service_provider_ids, workspace_availability]
   );
 
-  // A service with a single provider leaves no choice to make, so pre-select it
-  // once per service instead of forcing a click. Tracked by service id so a
-  // deliberate deselection is not immediately undone.
-  const auto_selected_provider_service_ref = useRef<string | null>(null);
+  // When departments (or assignment data) change, auto-select every provider in those depts.
+  const auto_selected_providers_key_ref = useRef<string | null>(null);
 
   useEffect(() => {
-    if (assigned_service_providers.length !== 1) return;
-    if (auto_selected_provider_service_ref.current === value.service_id) return;
-    auto_selected_provider_service_ref.current = value.service_id;
-    const only_provider_id = assigned_service_providers[0].id;
-    if (value.service_provider_ids.includes(only_provider_id)) return;
-    patch({ service_provider_ids: [only_provider_id] });
+    const dept_key = [...selected_department_id_set].sort((a, b) => a - b).join(",");
+    if (!dept_key) {
+      auto_selected_providers_key_ref.current = null;
+      return;
+    }
+    const next_ids = assigned_service_providers.map((p) => p.id);
+    const providers_key = next_ids.slice().sort().join(",");
+    const selection_key = `${dept_key}|${providers_key}`;
+    if (auto_selected_providers_key_ref.current === selection_key) return;
+    auto_selected_providers_key_ref.current = selection_key;
+    const same =
+      next_ids.length === value.service_provider_ids.length &&
+      next_ids.every((id) => value.service_provider_ids.includes(id));
+    if (same) return;
+    patch({ service_provider_ids: next_ids });
   }, [
     assigned_service_providers,
     patch,
-    value.service_id,
+    selected_department_id_set,
     value.service_provider_ids,
   ]);
 
@@ -900,11 +1075,9 @@ export function EventTypeFormLayout({
         if (!value.slug.trim()) {
           errors.slug = "Event URL slug is required.";
         }
-        if (!value.department_id.trim()) {
-          errors.department_id = "Department is required.";
-        }
-        if (!value.service_id.trim()) {
-          errors.service_id = "Service is required.";
+        if (!(value.department_ids?.length > 0) && !value.department_id.trim()) {
+          errors.department_ids = "Select at least one department.";
+          errors.department_id = "Select at least one department.";
         }
       }
 
@@ -915,12 +1088,12 @@ export function EventTypeFormLayout({
         if (value.location_types.length === 0) {
           errors.location_types = "Select at least one location.";
         }
-        if (!value.department_id.trim() || !value.service_id.trim()) {
+        if (!(value.department_ids?.length > 0) && !value.department_id.trim()) {
           errors.service_provider_ids =
-            "Please select a department and service in step 1.";
+            "Please select departments in step 1.";
         } else if (assigned_service_providers.length === 0) {
           errors.service_provider_ids =
-            "No providers are assigned to this service yet.";
+            "No providers are assigned to the selected departments yet.";
         } else if (value.service_provider_ids.length === 0) {
           errors.service_provider_ids = "Select at least one provider.";
         }
@@ -1132,14 +1305,19 @@ export function EventTypeFormLayout({
         }
       }
       if (value.location_types.length > 0) clear("location_types");
-      if (value.department_id.trim()) clear("department_id");
-      if (value.service_id.trim()) clear("service_id");
+      if (value.department_id.trim() || (value.department_ids?.length ?? 0) > 0) {
+        clear("department_id");
+        clear("department_ids");
+      }
+      if (value.service_id.trim() || (value.service_ids?.length ?? 0) > 0) {
+        clear("service_id");
+        clear("service_ids");
+      }
       if (self_assign_option || value.service_provider_id) {
         clear("service_provider_id");
       }
       if (
-        value.department_id.trim() &&
-        value.service_id.trim() &&
+        (value.department_id.trim() || (value.department_ids?.length ?? 0) > 0) &&
         assigned_service_providers.length > 0 &&
         value.service_provider_ids.length > 0
       ) {
@@ -1368,160 +1546,499 @@ export function EventTypeFormLayout({
     </label>
   );
 
-  const selected_department_id = value.department_id.trim()
-    ? Number(value.department_id)
-    : null;
-  const services_for_department = useMemo(() => {
-    if (selected_department_id == null || !Number.isFinite(selected_department_id)) {
-      return [];
-    }
-    return services.filter(
-      (service) => Number(service.department_id) === selected_department_id
-    );
-  }, [selected_department_id, services]);
+  const selected_department_ids = useMemo(() => {
+    if (value.department_ids?.length) return value.department_ids.map(String);
+    return value.department_id.trim() ? [value.department_id] : [];
+  }, [value.department_id, value.department_ids]);
 
-  const selected_department = useMemo(
+  const selected_service_ids = useMemo(() => {
+    if (value.service_ids?.length) return value.service_ids.map(String);
+    return value.service_id.trim() ? [value.service_id] : [];
+  }, [value.service_id, value.service_ids]);
+
+  const services_for_departments = useMemo(() => {
+    if (selected_department_id_set.size === 0) return [];
+    return services.filter((service) =>
+      serviceOverlapsDepartments(service, [...selected_department_id_set])
+    );
+  }, [selected_department_id_set, services]);
+
+  const selected_departments = useMemo(
     () =>
-      departments.find(
-        (department) => String(department.id) === value.department_id
-      ) ?? null,
-    [departments, value.department_id]
+      departments.filter((department) =>
+        selected_department_ids.includes(String(department.id))
+      ),
+    [departments, selected_department_ids]
   );
-  const selected_department_name = selected_department?.name ?? "—";
-  const selected_service_name =
-    services.find((service) => service.id === value.service_id)?.name ?? "—";
+  const selected_department = selected_departments[0] ?? null;
+  const selected_department_name =
+    selected_departments.length === 0
+      ? "—"
+      : selected_departments.map((d) => d.name).join(", ");
+  const selected_service_name = useMemo(() => {
+    const names = services
+      .filter((service) => selected_service_ids.includes(service.id))
+      .map((service) => service.name);
+    return names.length === 0 ? "—" : names.join(", ");
+  }, [selected_service_ids, services]);
 
   const department_has_no_services =
     !lookups_loading &&
-    selected_department != null &&
-    services_for_department.length === 0;
+    selected_department_ids.length > 0 &&
+    services_for_departments.length === 0;
 
-  // A department with a single service leaves no choice to make, so pre-select it
-  // once per department instead of forcing a click. Tracked by department id so a
-  // deliberate change back to the placeholder is not immediately undone.
-  const auto_selected_service_department_ref = useRef<string | null>(null);
+  const apply_department_ids = useCallback(
+    (next_ids: string[]) => {
+      const uniq = [...new Set(next_ids.filter(Boolean))];
+      const next_dept_set = new Set(
+        uniq.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0)
+      );
+      const next_service_ids = selected_service_ids.filter((service_id) => {
+        const service = services.find((row) => row.id === service_id);
+        return (
+          service != null &&
+          serviceOverlapsDepartments(service, [...next_dept_set])
+        );
+      });
+      if (uniq.length > 0) {
+        clear_field_error("department_id");
+        clear_field_error("department_ids");
+      }
+      clear_field_error("service_id");
+      clear_field_error("service_ids");
+      patch({
+        department_ids: uniq,
+        department_id: uniq[0] ?? "",
+        service_ids: next_service_ids,
+        service_id: next_service_ids[0] ?? "",
+      });
+    },
+    [
+      clear_field_error,
+      patch,
+      selected_service_ids,
+      services,
+    ]
+  );
 
-  useEffect(() => {
-    if (services_for_department.length !== 1) return;
-    if (auto_selected_service_department_ref.current === value.department_id) return;
-    auto_selected_service_department_ref.current = value.department_id;
-    const only_service_id = services_for_department[0].id;
-    if (value.service_id === only_service_id) return;
-    clear_field_error("service_id");
-    patch({ service_id: only_service_id, service_provider_ids: [] });
-  }, [
-    clear_field_error,
-    patch,
-    services_for_department,
-    value.department_id,
-    value.service_id,
-  ]);
+  const apply_service_ids = useCallback(
+    (next_ids: string[]) => {
+      const uniq = [...new Set(next_ids.filter(Boolean))];
+      if (uniq.length > 0) {
+        clear_field_error("service_id");
+        clear_field_error("service_ids");
+      }
+      patch({
+        service_ids: uniq,
+        service_id: uniq[0] ?? "",
+      });
+    },
+    [clear_field_error, patch]
+  );
 
   const handle_service_created = useCallback(
-    async (created: event_type_created_service) => {
+    async (created: event_type_created_service[]) => {
       set_service_panel_open(false);
       await load_department_and_service_lookups();
       clear_field_error("service_id");
-      patch({ service_id: created.id, service_provider_ids: [] });
+      clear_field_error("service_ids");
+      const created_ids = created.map((row) => row.id).filter(Boolean);
+      const next = [...new Set([...selected_service_ids, ...created_ids])];
+      patch({
+        service_ids: next,
+        service_id: next[0] ?? created_ids[0] ?? "",
+      });
     },
-    [clear_field_error, load_department_and_service_lookups, patch]
+    [
+      clear_field_error,
+      load_department_and_service_lookups,
+      patch,
+      selected_service_ids,
+    ]
   );
+
+  const selected_services = useMemo(
+    () =>
+      services_for_departments.filter((service) =>
+        selected_service_ids.includes(service.id)
+      ),
+    [selected_service_ids, services_for_departments]
+  );
+
+  /** Unselected departments, filtered by the in-field search query. */
+  const remaining_departments_for_picker = useMemo(() => {
+    const q = department_search.trim().toLowerCase();
+    return departments.filter((d) => {
+      if (selected_department_ids.includes(String(d.id))) return false;
+      if (!q) return true;
+      return d.name.toLowerCase().includes(q);
+    });
+  }, [department_search, departments, selected_department_ids]);
+
+  /** Unselected services for selected departments, filtered by search. */
+  const remaining_services_for_picker = useMemo(() => {
+    const q = service_search.trim().toLowerCase();
+    return services_for_departments.filter((service) => {
+      if (selected_service_ids.includes(service.id)) return false;
+      if (!q) return true;
+      return service.name.toLowerCase().includes(q);
+    });
+  }, [service_search, services_for_departments, selected_service_ids]);
+
+  const chip_combobox_field_class = (
+    open: boolean,
+    has_error: boolean,
+    disabled = false
+  ) =>
+    `relative flex min-h-[42px] w-full items-center gap-2 rounded-xl border bg-white px-3 py-2 transition ${
+      disabled
+        ? "cursor-not-allowed border-slate-200 bg-slate-50 opacity-70"
+        : has_error
+          ? "border-red-400"
+          : open
+            ? "border-indigo-400 ring-1 ring-indigo-200"
+            : "border-slate-200 hover:border-slate-300"
+    }`;
 
   const department_and_service_fields = (
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className="block">
+      <div
+        className="block"
+        data-event-type-field="department_ids"
+        role="group"
+        aria-label="Departments"
+      >
         <span className="mb-2 block text-sm font-medium text-slate-700">
-          Department<span className="text-red-500">*</span>
+          Departments<span className="text-red-500">*</span>
         </span>
-        <div className="relative">
-          <select
-            value={value.department_id}
-            onChange={(e) => {
-              const next_department_id = e.target.value;
-              if (next_department_id.trim()) clear_field_error("department_id");
-              clear_field_error("service_id");
-              patch({
-                department_id: next_department_id,
-                service_id: "",
-                service_provider_ids: [],
-              });
-            }}
-            disabled={lookups_loading}
-            className={panel_select_class(!!field_errors.department_id)}
-            aria-invalid={!!field_errors.department_id}
-            aria-describedby={
-              field_errors.department_id ? "event-type-department-error" : undefined
-            }
-            data-event-type-field="department_id"
-          >
-            <option value="">
-              {lookups_loading ? "Loading departments…" : "Select department"}
-            </option>
-            {departments.map((department) => (
-              <option key={department.id} value={String(department.id)}>
-                {department.name}
-              </option>
-            ))}
-          </select>
-          <LuChevronDown
-            className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-        </div>
-        {field_error_message("department_id", "event-type-department-error")}
-      </label>
-      <div className="block">
-        <label className="block">
-          <span className="mb-2 block text-sm font-medium text-slate-700">
-            Service<span className="text-red-500">*</span>
-          </span>
-          <div className="relative">
-            <select
-              value={value.service_id}
-              onChange={(e) => {
-                const next_service_id = e.target.value;
-                if (next_service_id.trim()) clear_field_error("service_id");
-                patch({ service_id: next_service_id, service_provider_ids: [] });
+        {lookups_loading ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">
+            Loading departments…
+          </p>
+        ) : departments.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">
+            No departments available.
+          </p>
+        ) : (
+          <div className="relative" ref={department_dropdown_ref}>
+            <div
+              className={chip_combobox_field_class(
+                department_dropdown_open,
+                Boolean(
+                  field_errors.department_ids || field_errors.department_id
+                )
+              )}
+              onMouseDown={(e) => {
+                // Keep focus inside the combobox; open on press so the menu
+                // appears even before the click/focus cycle finishes.
+                if (
+                  e.target instanceof HTMLElement &&
+                  e.target.closest("button[aria-label^='Remove ']")
+                ) {
+                  return;
+                }
+                open_department_dropdown();
               }}
-              disabled={lookups_loading || !value.department_id}
-              className={panel_select_class(!!field_errors.service_id)}
-              aria-invalid={!!field_errors.service_id}
-              aria-describedby={
-                field_errors.service_id ? "event-type-service-error" : undefined
-              }
-              data-event-type-field="service_id"
+              onClick={() => {
+                open_department_dropdown();
+                department_search_input_ref.current?.focus();
+              }}
             >
-              <option value="">
-                {lookups_loading
-                  ? "Loading services…"
-                  : !value.department_id
-                    ? "Select a department first"
-                    : services_for_department.length === 0
-                      ? "No services in this department"
-                      : "Select service"}
-              </option>
-              {services_for_department.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name}
-                </option>
-              ))}
-            </select>
-            <LuChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-              aria-hidden
-            />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                {selected_departments.map((department) => (
+                  <span
+                    key={department.id}
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-800"
+                  >
+                    <span className="truncate">{department.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${department.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        apply_department_ids(
+                          selected_department_ids.filter(
+                            (x) => x !== String(department.id)
+                          )
+                        );
+                      }}
+                      className="rounded-full p-0.5 hover:bg-indigo-100"
+                    >
+                      <LuX className="h-3 w-3" aria-hidden />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  ref={department_search_input_ref}
+                  type="text"
+                  value={department_search}
+                  onChange={(e) => {
+                    set_department_search(e.target.value);
+                    open_department_dropdown();
+                  }}
+                  onFocus={() => {
+                    open_department_dropdown();
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Backspace" &&
+                      department_search === "" &&
+                      selected_department_ids.length > 0
+                    ) {
+                      apply_department_ids(selected_department_ids.slice(0, -1));
+                    }
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      close_department_dropdown();
+                    }
+                  }}
+                  placeholder={
+                    selected_departments.length === 0
+                      ? "Select departments"
+                      : "Add more…"
+                  }
+                  className="min-w-[7rem] flex-1 border-0 bg-transparent py-0.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                  aria-label="Search departments"
+                  aria-autocomplete="list"
+                  aria-expanded={department_dropdown_open}
+                  aria-haspopup="listbox"
+                />
+              </div>
+              <LuChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-400 transition ${
+                  department_dropdown_open ? "rotate-180" : ""
+                }`}
+                aria-hidden
+              />
+            </div>
+            {department_dropdown_open ? (
+              <div
+                className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Available departments"
+              >
+                <div className="max-h-48 overflow-y-auto p-1.5">
+                  {remaining_departments_for_picker.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-slate-500">
+                      {department_search.trim()
+                        ? "No departments match."
+                        : "All departments selected."}
+                    </p>
+                  ) : (
+                    remaining_departments_for_picker.map((department) => {
+                      const id = String(department.id);
+                      return (
+                        <button
+                          key={department.id}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                          }}
+                          onClick={() => {
+                            apply_department_ids([
+                              ...selected_department_ids,
+                              id,
+                            ]);
+                            set_department_search("");
+                            open_department_dropdown();
+                            requestAnimationFrame(() =>
+                              department_search_input_ref.current?.focus()
+                            );
+                          }}
+                          className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50"
+                        >
+                          {department.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
-          {field_error_message("service_id", "event-type-service-error")}
-        </label>
-        {department_has_no_services ? (
+        )}
+        {field_error_message("department_ids", "event-type-department-error") ||
+          field_error_message("department_id", "event-type-department-error")}
+      </div>
+      <div
+        className="block"
+        data-event-type-field="service_ids"
+        role="group"
+        aria-label="Services"
+      >
+        <span className="mb-2 block text-sm font-medium text-slate-700">
+          Services
+          <span className="ml-1 text-xs font-normal text-slate-400">
+            (optional)
+          </span>
+        </span>
+        {lookups_loading ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">
+            Loading services…
+          </p>
+        ) : selected_department_ids.length === 0 ? (
+          <div
+            className={chip_combobox_field_class(false, false, true)}
+            aria-disabled="true"
+          >
+            <span className="text-sm text-slate-400">Select a department first</span>
+            <LuChevronDown className="h-4 w-4 shrink-0 text-slate-300" aria-hidden />
+          </div>
+        ) : (
+          <div className="relative" ref={service_dropdown_ref}>
+            <div
+              className={chip_combobox_field_class(
+                service_dropdown_open,
+                Boolean(field_errors.service_ids || field_errors.service_id)
+              )}
+              onMouseDown={(e) => {
+                if (services_for_departments.length === 0) return;
+                if (
+                  e.target instanceof HTMLElement &&
+                  e.target.closest("button[aria-label^='Remove ']")
+                ) {
+                  return;
+                }
+                open_service_dropdown();
+              }}
+              onClick={() => {
+                if (services_for_departments.length === 0) return;
+                open_service_dropdown();
+                service_search_input_ref.current?.focus();
+              }}
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                {selected_services.map((service) => (
+                  <span
+                    key={service.id}
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-800"
+                  >
+                    <span className="truncate">{service.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${service.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        apply_service_ids(
+                          selected_service_ids.filter((x) => x !== service.id)
+                        );
+                      }}
+                      className="rounded-full p-0.5 hover:bg-indigo-100"
+                    >
+                      <LuX className="h-3 w-3" aria-hidden />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  ref={service_search_input_ref}
+                  type="text"
+                  value={service_search}
+                  onChange={(e) => {
+                    set_service_search(e.target.value);
+                    open_service_dropdown();
+                  }}
+                  onFocus={() => {
+                    if (services_for_departments.length === 0) return;
+                    open_service_dropdown();
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Backspace" &&
+                      service_search === "" &&
+                      selected_service_ids.length > 0
+                    ) {
+                      apply_service_ids(selected_service_ids.slice(0, -1));
+                    }
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      close_service_dropdown();
+                    }
+                  }}
+                  placeholder={
+                    selected_services.length === 0
+                      ? services_for_departments.length === 0
+                        ? "No services available"
+                        : "Select services"
+                      : "Add more…"
+                  }
+                  className="min-w-[7rem] flex-1 border-0 bg-transparent py-0.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                  aria-label="Search services"
+                  aria-autocomplete="list"
+                  aria-expanded={service_dropdown_open}
+                  aria-haspopup="listbox"
+                  disabled={services_for_departments.length === 0}
+                />
+              </div>
+              <LuChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-400 transition ${
+                  service_dropdown_open ? "rotate-180" : ""
+                }`}
+                aria-hidden
+              />
+            </div>
+            {service_dropdown_open && services_for_departments.length > 0 ? (
+              <div
+                className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Available services"
+              >
+                <div className="max-h-48 overflow-y-auto p-1.5">
+                  {remaining_services_for_picker.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-slate-500">
+                      {service_search.trim()
+                        ? "No services match."
+                        : "All services selected."}
+                    </p>
+                  ) : (
+                    remaining_services_for_picker.map((service) => (
+                      <button
+                        key={service.id}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                        }}
+                        onClick={() => {
+                          apply_service_ids([
+                            ...selected_service_ids,
+                            service.id,
+                          ]);
+                          set_service_search("");
+                          open_service_dropdown();
+                          requestAnimationFrame(() =>
+                            service_search_input_ref.current?.focus()
+                          );
+                        }}
+                        className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50"
+                      >
+                        {service.name}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+        {field_error_message("service_ids", "event-type-service-error") ||
+          field_error_message("service_id", "event-type-service-error")}
+        {selected_department_ids.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5">
             <p className="text-xs text-slate-500">
-              No services are available for this department.
+              {department_has_no_services
+                ? "No services are available for the selected departments."
+                : "Need a new service? Create one for the selected departments."}
             </p>
             <button
               type="button"
               onClick={() => set_service_panel_open(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+              disabled={selected_departments.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-50"
             >
               <LuPlus className="h-3.5 w-3.5" aria-hidden />
               Add Service
@@ -1533,9 +2050,9 @@ export function EventTypeFormLayout({
   );
 
   const add_service_panel =
-    service_panel_open && selected_department ? (
+    service_panel_open && selected_departments.length > 0 ? (
       <EventTypeAddServicePanel
-        department={selected_department}
+        departments={selected_departments}
         existing_services={services}
         on_close={() => set_service_panel_open(false)}
         on_created={handle_service_created}
@@ -2097,12 +2614,94 @@ export function EventTypeFormLayout({
     .filter((provider) => value.service_provider_ids.includes(provider.id))
     .map((provider) => provider.name);
 
+  const apply_provider_unselect = useCallback(
+    (provider_id: string) => {
+      const remaining_providers = value.service_provider_ids.filter(
+        (id) => id !== provider_id
+      );
+      const remaining_provider_rows = assigned_service_providers.filter((p) =>
+        remaining_providers.includes(p.id)
+      );
+      const covered_dept_ids = new Set<number>();
+      for (const row of remaining_provider_rows) {
+        for (const dept_id of row.department_ids ?? []) {
+          covered_dept_ids.add(Number(dept_id));
+        }
+      }
+      const next_department_ids = selected_department_ids.filter((id) =>
+        covered_dept_ids.has(Number(id))
+      );
+      const next_dept_set = new Set(
+        next_department_ids
+          .map((id) => Number(id))
+          .filter((n) => Number.isInteger(n) && n > 0)
+      );
+      const next_service_ids = selected_service_ids.filter((service_id) => {
+        const service = services.find((row) => row.id === service_id);
+        return (
+          service != null &&
+          serviceOverlapsDepartments(service, [...next_dept_set])
+        );
+      });
+      const next_provider_ids = remaining_provider_rows
+        .filter((p) =>
+          (p.department_ids ?? []).some((dept_id) =>
+            next_dept_set.has(Number(dept_id))
+          )
+        )
+        .map((p) => p.id);
+      patch({
+        service_provider_ids: next_provider_ids,
+        department_ids: next_department_ids,
+        department_id: next_department_ids[0] ?? "",
+        service_ids: next_service_ids,
+        service_id: next_service_ids[0] ?? "",
+      });
+      set_provider_unselect_confirm(null);
+    },
+    [
+      assigned_service_providers,
+      patch,
+      selected_department_ids,
+      selected_service_ids,
+      services,
+      value.service_provider_ids,
+    ]
+  );
+
   const toggle_service_provider = (provider_id: string) => {
     const selected = value.service_provider_ids.includes(provider_id);
-    patch({
-      service_provider_ids: selected
-        ? value.service_provider_ids.filter((id) => id !== provider_id)
-        : [...value.service_provider_ids, provider_id],
+    if (!selected) {
+      patch({
+        service_provider_ids: [...value.service_provider_ids, provider_id],
+      });
+      return;
+    }
+    // Always confirm unselect (owner and normal SPs). Cascade message lists
+    // departments that would become uncovered after this provider is removed.
+    const provider = assigned_service_providers.find((p) => p.id === provider_id);
+    const provider_dept_ids = new Set(
+      (provider?.department_ids ?? []).map((id) => Number(id))
+    );
+    const remaining = value.service_provider_ids.filter((id) => id !== provider_id);
+    const remaining_rows = assigned_service_providers.filter((p) =>
+      remaining.includes(p.id)
+    );
+    const covered = new Set<number>();
+    for (const row of remaining_rows) {
+      for (const dept_id of row.department_ids ?? []) covered.add(Number(dept_id));
+    }
+    const departments_to_drop = selected_departments
+      .filter(
+        (dept) =>
+          provider_dept_ids.has(Number(dept.id)) &&
+          !covered.has(Number(dept.id))
+      )
+      .map((dept) => dept.name);
+    set_provider_unselect_confirm({
+      provider_id,
+      provider_name: provider?.name ?? "this provider",
+      department_names: departments_to_drop,
     });
   };
 
@@ -2122,7 +2721,7 @@ export function EventTypeFormLayout({
       <span className="mb-2 block text-sm font-medium text-slate-700">
         Providers<span className="text-red-500">*</span>
       </span>
-      {!value.department_id.trim() || !value.service_id.trim() ? (
+      {selected_department_ids.length === 0 ? (
         <div
           className={`rounded-xl border border-dashed px-3 py-3 text-sm ${
             field_errors.service_provider_ids
@@ -2130,7 +2729,7 @@ export function EventTypeFormLayout({
               : "border-slate-200 bg-slate-50 text-slate-500"
           }`}
         >
-          <p>Please select a department and service in step 1.</p>
+          <p>Please select departments in step 1.</p>
           <button
             type="button"
             onClick={() => set_active_step(0)}
@@ -2147,7 +2746,7 @@ export function EventTypeFormLayout({
               : "border-slate-200 bg-slate-50 text-slate-500"
           }`}
         >
-          No providers are assigned to this service yet.
+          No providers are assigned to the selected departments yet.
         </p>
       ) : (
         <div className="flex flex-wrap gap-3">
@@ -2200,8 +2799,66 @@ export function EventTypeFormLayout({
         "event-type-service-provider-error"
       )}
       <p className="mt-2 text-xs text-slate-500">
-        Only providers assigned to this service can be booked.
+        Providers assigned to the selected departments can be booked. Unselecting
+        a provider may also unselect their department if no other selected
+        provider covers it.
       </p>
+      {provider_unselect_confirm ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="provider-unselect-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3
+              id="provider-unselect-title"
+              className="text-base font-semibold text-slate-900"
+            >
+              Unselect provider?
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              {provider_unselect_confirm.department_names.length > 0 ? (
+                <>
+                  If you unselect {provider_unselect_confirm.provider_name}, they
+                  will be removed from this event type and{" "}
+                  {provider_unselect_confirm.department_names.join(", ")} will
+                  also be unselected if no other selected provider covers{" "}
+                  {provider_unselect_confirm.department_names.length === 1
+                    ? "it"
+                    : "them"}
+                  . Continue?
+                </>
+              ) : (
+                <>
+                  If you unselect {provider_unselect_confirm.provider_name}, they
+                  will be removed from this event type. Their department(s) will
+                  also be unselected if no other selected provider covers them.
+                  Continue?
+                </>
+              )}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                onClick={() => set_provider_unselect_confirm(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                onClick={() =>
+                  apply_provider_unselect(provider_unselect_confirm.provider_id)
+                }
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 
@@ -2355,8 +3012,8 @@ export function EventTypeFormLayout({
             </ol>
           </nav>
 
-          <div className="flex flex-1 flex-col">
-            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
               <div className="mb-3 flex gap-1 pb-1 sm:hidden">
                 {EVENT_TYPE_PANEL_STEPS.map((step, index) => {
                   const is_active = index === active_step;
@@ -2380,7 +3037,7 @@ export function EventTypeFormLayout({
               </div>
 
               {active_step === 0 ? (
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="overflow-visible rounded-2xl border border-slate-200 bg-white">
                   <div className="border-b border-slate-200 px-5 py-4">
                     <div className="flex items-start gap-3">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
@@ -2397,7 +3054,7 @@ export function EventTypeFormLayout({
                     </div>
                   </div>
 
-                  <div className="space-y-4 px-5 py-5">
+                  <div className="space-y-4 overflow-visible px-5 py-5">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <label className="block">
                         <span className="mb-2 block text-sm font-medium text-slate-700">
@@ -2931,7 +3588,7 @@ export function EventTypeFormLayout({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4">
+            <div className="relative z-0 flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4">
               {active_step > 0 ? (
                 <button
                   type="button"
@@ -3106,7 +3763,9 @@ export function EventTypeFormLayout({
                 </label>
               </div>
 
-              <div className="mt-6 space-y-5">
+              <div
+                className="mt-6 space-y-5 overflow-visible"
+              >
                 {slug_field}
                 {short_description_field}
                 {department_and_service_fields}

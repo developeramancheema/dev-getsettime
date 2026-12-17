@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { ROLE_SERVICE_PROVIDER } from '@/src/constants/roles';
 
 export async function GET(
   req: NextRequest,
@@ -50,6 +51,20 @@ export async function GET(
 
     if (!data) {
       return NextResponse.json({ error: 'Event type not found' }, { status: 404 });
+    }
+
+    // Service providers may view owner-assigned types in the list, but the
+    // dedicated edit route is only for event types they own.
+    if (
+      user.user_metadata?.role === ROLE_SERVICE_PROVIDER &&
+      user.user_metadata?.is_workspace_owner !== true &&
+      data.owner_id &&
+      data.owner_id !== user.id
+    ) {
+      return NextResponse.json(
+        { error: 'This owner event type is view-only.' },
+        { status: 403 }
+      );
     }
 
     const { count, error: countError } = await supabase

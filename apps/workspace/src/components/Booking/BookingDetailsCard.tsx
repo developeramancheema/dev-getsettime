@@ -32,6 +32,7 @@ import {
 } from '@/src/utils/service_provider_display';
 import { StatusBadge } from './StatusBadge';
 import { serviceIdsFromUserServiceAssignments } from '@/src/utils/bookingServiceAssignments';
+import { serviceBelongsToDepartment } from '@/src/utils/serviceDepartmentIds';
 import type {
   ServiceProvider,
   Department,
@@ -512,7 +513,7 @@ export function BookingDetailsCard({
     if (!d || !effId) return [];
     return services.filter(
       (s) =>
-        String(s.department_id ?? '') === d &&
+        serviceBelongsToDepartment(s, d) &&
         (s.status == null || s.status === '' || s.status === 'active') &&
         provider_edit_assigned_service_ids.has(s.id)
     );

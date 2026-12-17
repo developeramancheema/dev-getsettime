@@ -28,6 +28,7 @@ import { useServiceProviders, useUserDepartments } from "@/src/hooks/useBookingL
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useWorkspaceSettings } from "@/src/hooks/useWorkspaceSettings";
 import type { ServiceProvider } from "@/src/types/booking-entities";
+import { serviceBelongsToDepartment } from "@/src/utils/serviceDepartmentIds";
 
 const DESCRIPTION_MAX_LENGTH = 150;
 const DUPLICATE_DEPARTMENT_MESSAGE = "Department already added";
@@ -54,6 +55,7 @@ type workspace_service = {
   id: string;
   name: string;
   department_id: number | null;
+  department_ids?: number[] | null;
   flag?: boolean;
 };
 
@@ -410,7 +412,7 @@ export function AddDepartmentPanel({
         const existingInDept = workspaceServices.find(
           (s) =>
             s.name.toLowerCase() === trimmedName.toLowerCase() &&
-            Number(s.department_id) === departmentId
+            serviceBelongsToDepartment(s, departmentId)
         );
 
         let serviceId: string | null = existingInDept?.id ?? null;
@@ -425,6 +427,7 @@ export function AddDepartmentPanel({
             body: JSON.stringify({
               name: trimmedName,
               department_id: departmentId,
+              department_ids: [departmentId],
             }),
           });
           if (!response.ok) {

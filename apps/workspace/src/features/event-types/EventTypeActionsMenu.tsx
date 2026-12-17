@@ -17,6 +17,8 @@ type EventTypeActionsMenuProps = {
   open: boolean;
   copy_disabled: boolean;
   copy_copied: boolean;
+  /** Owner-assigned (admin) event types: copy link only. */
+  read_only?: boolean;
   on_toggle: () => void;
   on_edit?: () => void;
   on_copy_link: () => void | Promise<void>;
@@ -28,6 +30,7 @@ export function EventTypeActionsMenu({
   open,
   copy_disabled,
   copy_copied,
+  read_only = false,
   on_toggle,
   on_edit,
   on_copy_link,
@@ -119,7 +122,7 @@ export function EventTypeActionsMenu({
               role="menu"
               onMouseDown={stop_menu_event}
             >
-              {on_edit ? (
+              {!read_only && on_edit ? (
                 <button
                   type="button"
                   role="menuitem"
@@ -153,24 +156,28 @@ export function EventTypeActionsMenu({
                   </>
                 )}
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={on_duplicate}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-              >
-                <LuCopy className="h-4 w-4" aria-hidden />
-                Duplicate
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={on_delete}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
-              >
-                <LuTrash2 className="h-4 w-4" aria-hidden />
-                Delete
-              </button>
+              {!read_only ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={on_duplicate}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <LuCopy className="h-4 w-4" aria-hidden />
+                  Duplicate
+                </button>
+              ) : null}
+              {!read_only ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={on_delete}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"
+                >
+                  <LuTrash2 className="h-4 w-4" aria-hidden />
+                  Delete
+                </button>
+              ) : null}
             </div>,
             document.body
           )

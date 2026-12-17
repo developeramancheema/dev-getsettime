@@ -38,6 +38,18 @@ export function map_event_type_for_booking_flow(row: unknown): EventType | null 
     service_provider_ids = [];
   }
 
+  const department_ids = Array.isArray(source.department_ids)
+    ? source.department_ids
+        .map((value) =>
+          typeof value === 'number' || typeof value === 'string' ? value : String(value)
+        )
+        .filter((value) => String(value).trim() !== '')
+    : undefined;
+
+  const service_ids = Array.isArray(source.service_ids)
+    ? source.service_ids.map((value) => String(value).trim()).filter(Boolean)
+    : undefined;
+
   return {
     id: String(source.id),
     title:
@@ -60,6 +72,9 @@ export function map_event_type_for_booking_flow(row: unknown): EventType | null 
             typeof source.department_id === 'string'
             ? source.department_id
             : String(source.department_id)),
+    department_ids,
+    service_id: optional_string(source.service_id),
+    service_ids,
     service_provider_ids,
     event_type_format: parse_event_type_format(source.event_type_format),
     capacity_per_slot: optional_number(source.capacity_per_slot),

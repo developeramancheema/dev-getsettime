@@ -60,6 +60,11 @@ import type { ServiceProvider } from "@/src/types/booking-entities";
 import ScreenGate from "@/src/components/ScreenGate";
 import { ServiceAddPanelDrawer } from "@/src/features/services/ServiceAddPanelDrawer";
 import type { service_form_saved_result } from "@/src/features/services/ServiceFormPanel";
+import {
+  dualWriteServiceDepartmentIds,
+  serviceAssignedDepartmentIds,
+  serviceBelongsToDepartment,
+} from "@/src/utils/serviceDepartmentIds";
 
 
 /** Public=active, Private=private, Draft=draft; inactive kept for legacy rows. */
@@ -145,6 +150,7 @@ interface WorkspaceService {
   id: string;
   name: string;
   department_id: number | null;
+  department_ids?: number[] | null;
   status: string | null;
   flag?: boolean;
 }
@@ -415,26 +421,25 @@ export default function DepartmentsPage() {
   const servicesByDepartmentId = useMemo(() => {
     const map = new Map<number, WorkspaceService[]>();
     for (const service of workspaceServices) {
-      const deptId = Number(service.department_id);
-      if (!Number.isFinite(deptId)) continue;
-      const list = map.get(deptId) ?? [];
-      list.push(service);
-      map.set(deptId, list);
+      for (const deptId of serviceAssignedDepartmentIds(service)) {
+        const list = map.get(deptId) ?? [];
+        list.push(service);
+        map.set(deptId, list);
+      }
     }
     return map;
   }, [workspaceServices]);
 
   const totalServicesCount = useMemo(
     () =>
-      workspaceServices.filter((s) => s.department_id != null).length,
+      workspaceServices.filter((s) => serviceAssignedDepartmentIds(s).length > 0)
+        .length,
     [workspaceServices]
   );
 
   const getDepartmentServices = useCallback(
     (departmentId: number) =>
-      (servicesByDepartmentId.get(departmentId) ?? []).filter(
-        (s) => s.department_id != null
-      ),
+      servicesByDepartmentId.get(departmentId) ?? [],
     [servicesByDepartmentId]
   );
 
@@ -708,7 +713,7 @@ export default function DepartmentsPage() {
   const syncDepartmentServices = useCallback(
     async (departmentId: number, nextServiceIds: string[]) => {
       const currentIds = workspaceServices
-        .filter((s) => Number(s.department_id) === departmentId)
+        .filter((s) => serviceBelongsToDepartment(s, departmentId))
         .map((s) => s.id);
       const nextSet = new Set(nextServiceIds);
       const currentSet = new Set(currentIds);
@@ -725,6 +730,12 @@ export default function DepartmentsPage() {
       }
 
       for (const serviceId of toAssign) {
+        const service = workspaceServices.find((row) => row.id === serviceId);
+        const nextIds = [
+          ...serviceAssignedDepartmentIds(service),
+          departmentId,
+        ];
+        const dualWrite = dualWriteServiceDepartmentIds(nextIds);
         const response = await fetch("/api/services", {
           method: "PUT",
           headers: {
@@ -733,7 +744,8 @@ export default function DepartmentsPage() {
           },
           body: JSON.stringify({
             id: serviceId,
-            department_id: departmentId,
+            department_ids: dualWrite.department_ids,
+            department_id: dualWrite.department_id,
           }),
         });
         if (!response.ok) {
@@ -746,6 +758,11 @@ export default function DepartmentsPage() {
       }
 
       for (const serviceId of toUnassign) {
+        const service = workspaceServices.find((row) => row.id === serviceId);
+        const nextIds = serviceAssignedDepartmentIds(service).filter(
+          (id) => id !== departmentId
+        );
+        const dualWrite = dualWriteServiceDepartmentIds(nextIds);
         const response = await fetch("/api/services", {
           method: "PUT",
           headers: {
@@ -754,7 +771,8 @@ export default function DepartmentsPage() {
           },
           body: JSON.stringify({
             id: serviceId,
-            department_id: null,
+            department_ids: dualWrite.department_ids,
+            department_id: dualWrite.department_id,
           }),
         });
         if (!response.ok) {
@@ -824,6 +842,7 @@ export default function DepartmentsPage() {
       id: s.id,
       name: s.name,
       department_id: s.department_id,
+      department_ids: s.department_ids ?? null,
     }));
   }, [addServiceDepartment, getDepartmentServices]);
 
@@ -859,7 +878,7 @@ export default function DepartmentsPage() {
     );
     setEditAssignedServiceIds(
       workspaceServices
-        .filter((s) => Number(s.department_id) === department.id)
+        .filter((s) => serviceBelongsToDepartment(s, department.id))
         .map((s) => s.id)
     );
     setShowEditDoctorsMenu(false);
@@ -1073,15 +1092,19 @@ export default function DepartmentsPage() {
   };
 
   const serviceOptionLabel = (service: WorkspaceService) => {
-    const deptId = Number(service.department_id);
+    const deptIds = serviceAssignedDepartmentIds(service);
     if (
-      !Number.isFinite(deptId) ||
-      (editingDepartmentId != null && deptId === editingDepartmentId)
+      deptIds.length === 0 ||
+      (editingDepartmentId != null && deptIds.includes(editingDepartmentId))
     ) {
       return service.name;
     }
-    const deptName = departments.find((d) => d.id === deptId)?.name;
-    return deptName ? `${service.name} (${deptName})` : service.name;
+    const deptNames = deptIds
+      .map((id) => departments.find((d) => d.id === id)?.name)
+      .filter((name): name is string => Boolean(name));
+    return deptNames.length > 0
+      ? `${service.name} (${deptNames.join(", ")})`
+      : service.name;
   };
 
   const showOrganizationSection = !isLoggedInServiceProvider;
